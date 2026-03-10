@@ -1,0 +1,617 @@
+---
+title: Desirable Properties for Scoring Rules
+description: An overview of the key properties that make scoring rules useful for evaluating probabilistic forecasts, including propriety, locality, and sensitivity, with formal definitions and examples.
+---
+
+Scoring rules are functions that assign a numerical score to a probabilistic forecast given the observed outcome. Not all scoring rules are equally useful, however. A large body of literature in decision theory, statistics, and forecasting has identified several desirable properties that a scoring rule should satisfy in order to incentivize honest and well-calibrated probability assessments.
+
+Understanding these properties is essential for choosing the right scoring rule for a given application. This page provides formal definitions, key theorems, and worked examples for each property.
+
+## Notation and Setup
+
+Throughout this page, we use the following notation:
+
+- $\mathcal{P}$ denotes the set of all probability distributions over an outcome space $\Omega$
+- $S(P, \omega)$ denotes the score assigned to forecast distribution $P \in \mathcal{P}$ when outcome $\omega \in \Omega$ is realized
+- $S(P, Q) = \mathbb{E}_Q[S(P, \omega)]$ denotes the expected score of forecast $P$ when the true distribution is $Q$
+- Convention: **higher scores are better** unless stated otherwise (many common rules like the Brier score are negatively oriented; we negate them when needed)
+
+## Properties at a Glance
+
+| Property | Informal Definition | Why It Matters |
+|---|---|---|
+| Propriety | True beliefs maximize expected score | Incentivizes honest reporting |
+| Strict propriety | True beliefs *uniquely* maximize expected score | Eliminates all dishonest optima |
+| Locality | Score depends only on probability assigned to the observed outcome | Simplifies computation and interpretation |
+| Sensitivity | Distinguishes between meaningfully different forecasts | Avoids trivially rewarding vague predictions |
+| Decomposability | Score decomposes into calibration, resolution, and uncertainty | Enables diagnostic analysis |
+| Boundedness | Score is finite for all valid probability assignments | Prevents catastrophic penalties |
+| Regularity | Finite expected score under the true distribution | Ensures well-defined expected values |
+
+---
+
+## Propriety and Strict Propriety
+
+### Formal Definitions
+
+A scoring rule $S$ is **proper** if a forecaster maximizes their expected score by reporting their true belief. Formally:
+
+$$
+S(Q, Q) \geq S(P, Q) \quad \text{for all } P, Q \in \mathcal{P}
+$$
+
+That is, when the true distribution is $Q$, reporting $Q$ yields at least as high an expected score as reporting any other distribution $P$.
+
+A scoring rule is **strictly proper** if equality holds only when $P = Q$:
+
+$$
+S(Q, Q) > S(P, Q) \quad \text{for all } P \neq Q
+$$
+
+Under a strictly proper scoring rule, the true belief is the *unique* optimal report. There is no way to game the system — any deviation from one's honest assessment strictly decreases the expected score.
+
+### Why Propriety Matters
+
+Without propriety, a forecaster can improve their expected score by deliberately misreporting their beliefs. This undermines the entire purpose of eliciting probabilistic forecasts. Consider a prediction market: if the scoring rule rewards extreme predictions regardless of calibration, forecasters will always report 0 or 1. Propriety guarantees that the incentive-compatible strategy is to report truthfully.
+
+Strict propriety is stronger — it guarantees that truth-telling is the *only* optimal strategy. A merely proper (but not strictly proper) rule might allow the forecaster to achieve the same expected score with a different report, leaving the door open for strategic behavior.
+
+### The Savage Representation
+
+A foundational result in the theory of scoring rules is the **Savage representation** (also called the expected score representation). For finite outcome spaces, every proper scoring rule can be written as:
+
+$$
+S(P, \omega) = G(P) + \nabla G(P)^\top (\mathbf{e}_\omega - P)
+$$
+
+where:
+- $G: \mathcal{P} \to \mathbb{R}$ is a concave function called the **generalized entropy** associated with $S$
+- $\nabla G(P)$ is the subgradient of $G$ evaluated at the forecast distribution $P$
+- $\mathbf{e}_\omega \in \{0,1\}^K$ is the indicator (one-hot) vector for the realized outcome $\omega$ — it has a 1 in position $\omega$ and 0 elsewhere
+- The dot product $\nabla G(P)^\top (\mathbf{e}_\omega - P)$ measures how the score adjusts based on which outcome was realized versus what was predicted
+
+The expected score under the true distribution $Q$ is then:
+
+$$
+S(P, Q) = G(P) + \nabla G(P)^\top (Q - P)
+$$
+
+The **expected score regret** — the loss from reporting $P$ instead of the truth $Q$ — equals a **Bregman divergence**:
+
+$$
+S(Q, Q) - S(P, Q) = D_G(Q \| P) = G(Q) - G(P) - \nabla G(P)^\top (Q - P)
+$$
+
+Since $G$ is concave, $D_G(Q \| P) \geq 0$, which proves propriety. The rule is strictly proper if and only if $G$ is strictly concave, so that $D_G(Q \| P) = 0$ implies $P = Q$.
+
+### Examples
+
+In the following examples, we specialize to **binary forecasts** (two outcomes, e.g., rain vs. no rain). In this setting:
+
+- $f \in [0, 1]$ is the forecaster's reported probability of the event occurring
+- $o \in \{0, 1\}$ is the realized outcome ($o = 1$ if the event occurs, $o = 0$ if it does not)
+- $q \in [0, 1]$ is the true probability of the event (the forecaster's honest belief)
+- $f^*$ denotes the optimal report — the value of $f$ that maximizes the expected score
+
+**Example 1: The Brier score is strictly proper.**
+
+The Brier score (negatively oriented, so that higher is better) is $\text{BS}(f, o) = -(f - o)^2$. It measures the squared distance between the forecast probability $f$ and the outcome indicator $o$. The expected score when the true probability is $q$ is:
+
+$$
+S(f, q) = -q(f - 1)^2 - (1-q)(f - 0)^2 = -qf^2 + 2qf - q - (1-q)f^2
+$$
+
+$$
+= -f^2 + 2qf - q
+$$
+
+Taking the derivative and setting it to zero:
+
+$$
+\frac{\partial S}{\partial f} = -2f + 2q = 0 \implies f^* = q
+$$
+
+The second derivative is $-2 < 0$, confirming this is a strict maximum. The expected score is uniquely maximized at $f = q$, so the Brier score is strictly proper.
+
+**Example 2: The logarithmic score is strictly proper.**
+
+The log score is $\text{LS}(f, o) = o \log f + (1-o)\log(1-f)$. When the event occurs ($o = 1$), the score is $\log f$; when it does not ($o = 0$), the score is $\log(1 - f)$. The expected score when the true probability is $q$ is:
+
+$$
+S(f, q) = q \log f + (1-q)\log(1-f)
+$$
+
+$$
+\frac{\partial S}{\partial f} = \frac{q}{f} - \frac{1-q}{1-f} = 0 \implies q(1-f) = (1-q)f \implies f^* = q
+$$
+
+The second derivative is $-q/f^2 - (1-q)/(1-f)^2 < 0$, confirming strict propriety.
+
+**Example 3: An improper scoring rule.**
+
+The "linear" scoring rule $S_{\text{lin}}(f, o) = of + (1-o)(1-f)$ pays $f$ when the event occurs and $1 - f$ when it does not. The expected score is:
+
+$$
+S_{\text{lin}}(f, q) = qf + (1-q)(1-f) = 1 - q + (2q - 1)f
+$$
+
+This is *linear* in $f$. If $q > 1/2$, the maximum is at $f = 1$; if $q < 1/2$, it is at $f = 0$. The forecaster is incentivized to report extreme probabilities rather than their true belief, making this rule improper for interior beliefs.
+
+**Example 4: Affine transformations preserve propriety.**
+
+If $S$ is a (strictly) proper scoring rule, then $\tilde{S}(P, \omega) = aS(P, \omega) + b(\omega)$ is also (strictly) proper for any scalar $a > 0$ and any function $b: \Omega \to \mathbb{R}$ that depends only on the outcome (not on the forecast). This is because:
+
+$$
+\tilde{S}(P, Q) = aS(P, Q) + \mathbb{E}_Q[b(\omega)]
+$$
+
+The term $\mathbb{E}_Q[b(\omega)]$ does not depend on $P$, so it does not affect the optimization.
+
+### The Schervish Representation (Binary Case)
+
+For binary forecasts, there is an elegant alternative characterization due to Schervish (1989), refined by Gneiting and Raftery (2007). It shows that every proper scoring rule for binary events can be built from the simplest possible proper rule — the **asymmetric zero-one score**.
+
+**The asymmetric zero-one score** at threshold $c \in (0, 1)$ is:
+
+$$
+S_c(p, 1) = (1 - c)\,\mathbf{1}\{p > c\}, \quad S_c(p, 0) = c\,\mathbf{1}\{p \leq c\}
+$$
+
+This score rewards the forecaster for correctly "calling" the event when $p > c$ and correctly "not calling" it when $p \leq c$. It connects directly to a two-decision problem where $c$ is the cost-loss ratio.
+
+**Theorem (Schervish, 1989).** Every regular proper scoring rule for binary events can be written as a mixture of asymmetric zero-one scores:
+
+$$
+S(p, 1) = S(1, 1) - \int (1-c)\,\mathbf{1}\{p \leq c\}\,\nu(dc)
+$$
+
+$$
+S(p, 0) = S(0, 0) - \int c\,\mathbf{1}\{p > c\}\,\nu(dc)
+$$
+
+where $\nu$ is a non-negative measure on $(0, 1)$. The scoring rule is strictly proper if and only if $\nu$ assigns positive measure to every open interval in $(0, 1)$.
+
+**Why this matters:** This representation says that choosing a proper scoring rule for binary events is equivalent to choosing how much weight to place on each possible decision threshold $c$. Different rules correspond to different mixing measures:
+
+| Scoring rule | Mixing measure $\nu(dc)$ |
+|---|---|
+| Brier score | Uniform (Lebesgue measure) |
+| Spherical score | $(1 - 2c + 2c^2)^{-3/2}\, dc$ |
+| Log score | $(c(1-c))^{-1}\, dc$ (infinite mass near 0 and 1) |
+| Zero-one score at $c_0$ | Point mass at $c_0$ |
+
+The Brier score weights all thresholds equally — it cares about calibration uniformly across all probability levels. The log score places infinite weight near $c = 0$ and $c = 1$ — it cares enormously about getting extreme probabilities right. This provides a deep intuition for why these rules behave differently.
+
+This representation also connects to **Murphy diagrams** and the decision-theoretic interpretation of scoring rules: each threshold $c$ corresponds to a different cost-loss decision problem, and the proper scoring rule is a weighted average of performance across all these decision problems.
+
+### Characterization Theorem
+
+**Theorem (Gneiting and Raftery, 2007; Schervish, 1989).** A scoring rule $S$ on a finite outcome space with $K$ outcomes is strictly proper if and only if there exists a strictly convex function $\Phi: \Delta^{K-1} \to \mathbb{R}$ — called the **convex generator** — on the probability simplex $\Delta^{K-1} = \{\mathbf{p} \in \mathbb{R}^K : p_k \geq 0, \sum_k p_k = 1\}$ such that the expected regret equals the Bregman divergence $D_\Phi$:
+
+$$
+S(Q, Q) - S(P, Q) = D_\Phi(Q \| P) = \Phi(Q) - \Phi(P) - \nabla\Phi(P)^\top(Q - P)
+$$
+
+This theorem establishes a one-to-one correspondence between strictly proper scoring rules and strictly convex functions on the simplex. Key instances:
+
+| Scoring Rule | Convex Generator $\Phi(\mathbf{p})$ | Divergence $D_\Phi$ |
+|---|---|---|
+| Brier score | $\sum_k p_k^2$ | Squared Euclidean distance |
+| Log score | $\sum_k p_k \log p_k$ (negative entropy) | KL divergence |
+| Spherical score | $-\lVert \mathbf{p} \rVert_2$ | Related to cosine distance |
+
+---
+
+## Locality
+
+### Formal Definition
+
+A scoring rule is **local** if the score depends only on the probability assigned to the outcome that actually occurred. Formally, $S$ is local if there exists a single-variable function $s: [0,1] \to \mathbb{R}$ (mapping a probability to a real-valued score) such that:
+
+$$
+S(P, \omega) = s(p_\omega)
+$$
+
+where $p_\omega = P(\{\omega\})$ is the probability the forecast assigns to the realized outcome $\omega$.
+
+For a categorical forecast $\mathbf{f} = (f_1, \ldots, f_K)$ with observed outcome $j$, locality means:
+
+$$
+S(\mathbf{f}, j) = s(f_j)
+$$
+
+The score does not depend on how the remaining probability $1 - f_j$ is distributed among the other categories.
+
+### Why Locality Matters
+
+Locality has several important practical and theoretical implications:
+
+1. **Simplified elicitation**: A forecaster only needs to consider the probability of each outcome in isolation. Under a local rule, reporting $P(\text{rain}) = 0.3$ is meaningful on its own, without needing to specify the full distribution over weather states.
+
+2. **Incentive compatibility in multi-event settings**: When scoring multiple related events, locality prevents the score on one event from depending on forecasts for other events, simplifying the incentive structure.
+
+3. **Computational efficiency**: Evaluating a local scoring rule requires only looking up $f_j$ — no summation over all categories.
+
+### The Uniqueness Theorem
+
+**Theorem (Bernardo, 1979; Shuford, Albert, and Massengill, 1966).** The logarithmic score is the *only* strictly proper local scoring rule, up to affine transformation.
+
+More precisely, if $S$ is a strictly proper and local scoring rule on distributions over a finite outcome space with $K \geq 3$ outcomes, then there exist constants $a > 0$ and $b$ such that:
+
+$$
+S(\mathbf{f}, j) = a \log f_j + b
+$$
+
+**Sketch of proof.** If $S$ is local and proper, then $S(\mathbf{f}, j) = s(f_j)$ for some function $s$, where $\mathbf{f} = (f_1, \ldots, f_K)$ is the forecast probability vector and $j$ is the realized outcome. The expected score under the true distribution $\mathbf{q} = (q_1, \ldots, q_K)$ is:
+
+$$
+S(\mathbf{f}, \mathbf{q}) = \sum_{k=1}^K q_k \, s(f_k)
+$$
+
+For propriety, this must be maximized at $\mathbf{f} = \mathbf{q}$, subject to the constraint $\sum_k f_k = 1$. Introducing a Lagrange multiplier $\lambda$ for this constraint and differentiating with respect to $f_k$:
+
+$$
+q_k \, s'(f_k) = \lambda \quad \text{for all } k
+$$
+
+At the optimum $f_k = q_k$, this gives $q_k \, s'(q_k) = \lambda$ for all $k$. Since this must hold for all distributions $\mathbf{q}$, the function $x \mapsto x \, s'(x)$ must be constant, say equal to $a$. Solving gives $s'(x) = a/x$, hence $s(x) = a\log x + b$. $\square$
+
+### Example: Local vs. Non-Local Scoring
+
+Consider a three-outcome weather forecast: sun, clouds, or rain. The forecaster reports $\mathbf{f} = (0.6, 0.3, 0.1)$, and it rains (outcome 3).
+
+**Log score (local):**
+
+$$
+\text{LS}(\mathbf{f}, 3) = \log(0.1) \approx -2.30
+$$
+
+Now suppose the forecaster had instead reported $\mathbf{f}' = (0.1, 0.8, 0.1)$ — shifting probability from sun to clouds while keeping $f_3 = 0.1$ unchanged. The log score is:
+
+$$
+\text{LS}(\mathbf{f}', 3) = \log(0.1) \approx -2.30
+$$
+
+The score is identical because only $f_3$ matters. The redistribution of probability among unrealized outcomes is irrelevant.
+
+**Brier score (non-local):**
+
+$$
+\text{BS}(\mathbf{f}, 3) = (0.6)^2 + (0.3)^2 + (0.1 - 1)^2 = 0.36 + 0.09 + 0.81 = 1.26
+$$
+
+$$
+\text{BS}(\mathbf{f}', 3) = (0.1)^2 + (0.8)^2 + (0.1 - 1)^2 = 0.01 + 0.64 + 0.81 = 1.46
+$$
+
+The Brier score *does* change — it penalizes $\mathbf{f}'$ more because probability is concentrated on clouds (outcome 2), increasing $\sum_k f_k^2$. Even though both forecasts assign the same probability to rain, the Brier score cares about the entire vector.
+
+---
+
+## Sensitivity and Resolution
+
+### Informal Description
+
+A scoring rule has high **sensitivity** (or **discriminative ability**) if it can effectively distinguish between forecasters of different skill levels. A rule with low sensitivity might assign similar scores to a well-calibrated expert and a poorly-calibrated novice, failing to reward genuine forecasting skill.
+
+### Formal Treatment via Curvature
+
+The sensitivity of a strictly proper scoring rule near a distribution $Q$ is governed by the **Hessian** of the associated convex generator $\Phi$. Recall from the characterization theorem that the expected regret is the Bregman divergence:
+
+$$
+D_\Phi(Q \| P) = \Phi(Q) - \Phi(P) - \nabla\Phi(P)^\top(Q - P)
+$$
+
+For small deviations $P = Q + \varepsilon \, \mathbf{h}$ — where $\varepsilon > 0$ is a small scalar and $\mathbf{h}$ is a direction vector on the simplex satisfying $\sum_k h_k = 0$ — a Taylor expansion gives:
+
+$$
+D_\Phi(Q \| Q + \varepsilon \mathbf{h}) \approx \frac{\varepsilon^2}{2} \, \mathbf{h}^\top \nabla^2 \Phi(Q) \, \mathbf{h}
+$$
+
+Here $\nabla^2 \Phi(Q)$ is the **Hessian matrix** (matrix of second partial derivatives) of $\Phi$ evaluated at $Q$. It acts as a **local metric** on the probability simplex. A scoring rule with large eigenvalues of $\nabla^2 \Phi$ at a point $Q$ is very sensitive to deviations from $Q$ — even small misspecifications incur a substantial expected score penalty.
+
+### Comparison: Brier Score vs. Log Score
+
+For the **Brier score**, the convex generator is $\Phi(\mathbf{p}) = \sum_k p_k^2$ (the squared $L^2$ norm of the probability vector), and its Hessian is:
+
+$$
+\nabla^2 \Phi(\mathbf{p}) = 2I
+$$
+
+where $I$ is the $K \times K$ identity matrix. The Hessian is a constant multiple of the identity, regardless of $\mathbf{p}$. This means the Brier score has **uniform sensitivity** — it penalizes a 0.01 deviation the same amount whether the true probability is 0.5 or 0.001.
+
+For the **log score**, the convex generator is $\Phi(\mathbf{p}) = \sum_k p_k \log p_k$ (the negative Shannon entropy), and its Hessian is:
+
+$$
+\nabla^2 \Phi(\mathbf{p}) = \text{diag}\!\left(\frac{1}{p_1}, \ldots, \frac{1}{p_K}\right)
+$$
+
+The Hessian entries grow as $1/p_k$, becoming very large for small probabilities. This means the log score has **extreme sensitivity near the boundary** of the simplex — it strongly penalizes misspecification of rare-event probabilities.
+
+### Numerical Example
+
+Consider a binary event with true probability $q = 0.01$ (a rare event). Two forecasters issue different predictions for the probability of this event: $f_1 = 0.02$ (slightly off) and $f_2 = 0.10$ (substantially off). We compare the **expected score regret** — how much worse each forecast is compared to the perfect forecast $f = q$.
+
+**Brier score regret.** For binary forecasts, the Brier divergence is $D_\text{Brier}(q \| f) = 2(q - f)^2$:
+
+$$
+D_{\text{Brier}}(0.01 \| 0.02) = 2(0.01)^2 = 0.0002
+$$
+
+$$
+D_{\text{Brier}}(0.01 \| 0.10) = 2(0.09)^2 = 0.0162
+$$
+
+Ratio: the "substantially off" forecast is penalized about $81\times$ more than the "slightly off" forecast.
+
+**Log score regret** (KL divergence):
+
+$$
+D_{\text{KL}}(0.01 \| 0.02) = 0.01 \log\frac{0.01}{0.02} + 0.99 \log\frac{0.99}{0.98} \approx 0.0074
+$$
+
+$$
+D_{\text{KL}}(0.01 \| 0.10) = 0.01 \log\frac{0.01}{0.10} + 0.99 \log\frac{0.99}{0.90} \approx 0.0936
+$$
+
+Ratio: about $12.6\times$.
+
+But notice the *absolute* penalty: for the "slightly off" forecast ($f=0.02$ vs $q=0.01$), the log score's regret ($0.0074$) is $37\times$ larger than the Brier score's regret ($0.0002$). The log score cares much more about getting rare-event probabilities right.
+
+### Connection to Fisher Information
+
+For the special case of exponential family distributions, the Hessian of the entropy function relates to the **Fisher information matrix**. Specifically, for a proper scoring rule whose divergence is the KL divergence, the local sensitivity equals the Fisher information:
+
+$$
+\nabla^2 \Phi(Q) = I_F(Q)
+$$
+
+where $I_F(Q)$ is the Fisher information matrix of the distribution $Q$. This connects the sensitivity of the log score to fundamental statistical concepts: the Fisher information governs the asymptotic variance of maximum likelihood estimators, the Cramér-Rao lower bound, and efficient estimation.
+
+---
+
+## Decomposability
+
+### Overview
+
+A scoring rule is **decomposable** if the average score over a collection of forecasts can be separated into distinct, interpretable components — typically **calibration** (reliability), **resolution** (refinement), and **uncertainty**. Decomposability is valuable for diagnostic purposes: it tells a forecaster not just *how well* they did, but *why* they received the score they did.
+
+### The Calibration-Resolution-Uncertainty Decomposition
+
+The most well-known decomposition is the **Murphy decomposition** of the Brier score. Over a collection of $N$ forecasts, the mean Brier score can be written as:
+
+$$
+\overline{\text{BS}} = \underbrace{\frac{1}{N} \sum_{k=1}^{K} n_k (\bar{f}_k - \bar{o}_k)^2}_{\text{Reliability (calibration)}} - \underbrace{\frac{1}{N} \sum_{k=1}^{K} n_k (\bar{o}_k - \bar{o})^2}_{\text{Resolution}} + \underbrace{\bar{o}(1 - \bar{o})}_{\text{Uncertainty}}
+$$
+
+where:
+- Forecasts are grouped into $K$ bins based on their forecast values
+- $n_k$ is the number of forecasts in bin $k$
+- $\bar{f}_k$ is the mean forecast in bin $k$
+- $\bar{o}_k$ is the observed frequency of the event in bin $k$
+- $\bar{o}$ is the overall base rate of the event
+
+**Interpreting the components:**
+
+- **Reliability** (lower is better): Measures how well the forecasted probabilities match the observed frequencies. A perfectly calibrated forecaster has reliability equal to 0. For example, if a forecaster says "30% chance of rain" 100 times, reliability is zero if it actually rained about 30 of those times.
+
+- **Resolution** (higher is better): Measures how much the forecaster's predictions vary across different situations. A forecaster who always says "30% chance" regardless of conditions has zero resolution. Higher resolution means the forecaster is providing more information — their forecasts are *different* for genuinely different situations.
+
+- **Uncertainty**: Depends only on the base rate of the event and is outside the forecaster's control. It measures the inherent difficulty of the forecasting problem. Events with base rates near 50% have high uncertainty; rare or near-certain events have low uncertainty.
+
+### Example: Decomposing a Binary Forecast Series
+
+Suppose a weather forecaster issues 100 binary rain/no-rain forecasts over a season. Their forecasts fall into three bins:
+
+| Bin | Forecast Range | $n_k$ | $\bar{f}_k$ | $\bar{o}_k$ (observed frequency) |
+|---|---|---|---|---|
+| Low | $[0, 0.33]$ | 40 | 0.20 | 0.15 |
+| Medium | $(0.33, 0.67]$ | 35 | 0.50 | 0.54 |
+| High | $(0.67, 1]$ | 25 | 0.80 | 0.84 |
+
+The overall base rate $\bar{o}$ (the fraction of all 100 days on which it actually rained) is the weighted average of the bin-level observed frequencies:
+
+$$
+\bar{o} = \frac{40 \times 0.15 + 35 \times 0.54 + 25 \times 0.84}{100} = \frac{6 + 18.9 + 21}{100} = 0.459
+$$
+
+**Reliability:**
+
+$$
+\text{REL} = \frac{1}{100}\left[40(0.20 - 0.15)^2 + 35(0.50 - 0.54)^2 + 25(0.80 - 0.84)^2\right]
+$$
+
+$$
+= \frac{1}{100}[40(0.0025) + 35(0.0016) + 25(0.0016)] = \frac{0.10 + 0.056 + 0.04}{100} = 0.00196
+$$
+
+This is quite small — the forecaster is well calibrated.
+
+**Resolution:**
+
+$$
+\text{RES} = \frac{1}{100}\left[40(0.15 - 0.459)^2 + 35(0.54 - 0.459)^2 + 25(0.84 - 0.459)^2\right]
+$$
+
+$$
+= \frac{1}{100}[40(0.0955) + 35(0.00656) + 25(0.1452)] = \frac{3.820 + 0.230 + 3.630}{100} = 0.0768
+$$
+
+This is relatively high — the forecaster is differentiating between situations where rain is likely and unlikely.
+
+**Uncertainty:**
+
+$$
+\text{UNC} = 0.459 \times (1 - 0.459) = 0.248
+$$
+
+**Mean Brier score:**
+
+$$
+\overline{\text{BS}} = 0.00196 - 0.0768 + 0.248 = 0.173
+$$
+
+The low reliability (good calibration) and high resolution (discriminating forecasts) combine to give a good Brier score.
+
+### Generalization to Other Scoring Rules
+
+The decomposition idea extends beyond the Brier score. Bröcker (2009) showed that any proper scoring rule admits a decomposition into **miscalibration**, **discrimination**, and **uncertainty** terms, though the resulting formulas are more complex.
+
+For the **CRPS**, an analogous decomposition exists:
+
+$$
+\overline{\text{CRPS}} = \text{Reliability} - \text{Resolution} + \text{Uncertainty}
+$$
+
+where the terms are defined in terms of the quantile-based decomposition of the CRPS.
+
+The **log score** does not admit a clean, finite-sample decomposition into calibration and resolution, which is one of its practical disadvantages compared to the Brier score. Approximate decompositions exist (e.g., using reliability diagrams or Platt scaling residuals), but they are less elegant and require binning or smoothing choices.
+
+---
+
+## Boundedness
+
+### Formal Definition
+
+A scoring rule $S$ is **bounded** if there exist finite constants $a, b$ such that:
+
+$$
+a \leq S(P, \omega) \leq b \quad \text{for all } P \in \mathcal{P} \text{ and } \omega \in \Omega
+$$
+
+Equivalently, no forecast-outcome pair produces an infinite score.
+
+### Why Boundedness Matters
+
+Boundedness prevents **catastrophic penalties** — a single bad forecast cannot infinitely dominate the average over many forecasts. This has practical implications:
+
+- **Robustness**: In aggregating scores over many forecasts, one outlier event cannot destroy an otherwise excellent track record
+- **Incentive compatibility**: Forecasters with bounded liability are more willing to participate honestly
+- **Numerical stability**: No risk of overflow or underflow in computational implementations
+
+### Examples
+
+In all examples below, $\mathbf{f} = (f_1, \ldots, f_K)$ is the forecast probability vector over $K$ outcomes, $j$ is the realized outcome, and $f_j$ is the probability assigned to the outcome that occurred.
+
+**Bounded rules:**
+- **Brier score**: $\text{BS}(\mathbf{f}, j) \in [0, 2]$ for any forecast and outcome
+- **Spherical score**: $\text{SpS}(\mathbf{f}, j) \in [1/\sqrt{K}, 1]$, where $K$ is the number of outcome categories
+
+**Unbounded rules:**
+- **Logarithmic score**: $\text{LS}(\mathbf{f}, j) = \log f_j \to -\infty$ as $f_j \to 0$. If a forecaster assigns $f_j = 0.001$ to an event that occurs, their score is $\log(0.001) \approx -6.9$; if $f_j = 10^{-6}$, the score is $\approx -13.8$
+
+### The Boundedness-Locality Trade-off
+
+A fundamental impossibility result constrains what combinations of properties can coexist:
+
+**Theorem.** There is no scoring rule that is simultaneously:
+1. Strictly proper
+2. Local
+3. Bounded
+
+**Proof sketch.** By the uniqueness theorem for local rules, the only strictly proper local scoring rule is $S(\mathbf{f}, j) = a\log f_j + b$. But $\log f_j \to -\infty$ as $f_j \to 0$, so the log score is unbounded. $\square$
+
+This trade-off has practical consequences: if you need boundedness (e.g., to limit liability in a prediction market), you must sacrifice locality and use a rule like the Brier or spherical score. If you need locality (e.g., for computational simplicity or incentive compatibility in multi-event settings), you must accept unboundedness and use the log score, possibly with probability clipping to limit the worst case.
+
+### Practical Mitigation: Probability Clipping
+
+When using the log score in practice, it is common to **clip** forecast probabilities away from zero to bound the worst-case score. Each forecast probability $f_k$ (for outcome $k$) is replaced by:
+
+$$
+\tilde{f}_k = \max(f_k, \epsilon)
+$$
+
+where $\tilde{f}_k$ is the clipped probability and $\epsilon > 0$ is a small floor value (e.g., $\epsilon = 10^{-4}$). The clipped probabilities are then renormalized to sum to 1. This makes the effective score bounded:
+
+$$
+\log \tilde{f}_k \geq \log \epsilon > -\infty
+$$
+
+However, clipping introduces a small violation of propriety — the clipped log score is no longer exactly proper, though the distortion is negligible if $\epsilon$ is small.
+
+---
+
+## Regularity
+
+### Formal Definition
+
+A scoring rule $S$ is **regular** if the expected score is finite under the true distribution. That is, for all $Q \in \mathcal{P}$:
+
+$$
+S(Q, Q) = \mathbb{E}_Q[S(Q, \omega)] > -\infty
+$$
+
+A stronger condition is that the expected score is finite for *all* forecast distributions:
+
+$$
+S(P, Q) = \mathbb{E}_Q[S(P, \omega)] > -\infty \quad \text{for all } P, Q \in \mathcal{P}
+$$
+
+### Why Regularity Matters
+
+If the expected score is $-\infty$, the scoring rule does not define a meaningful optimization problem. A forecaster cannot compare two forecasts if both have expected score $-\infty$. Regularity ensures that the expected score is a well-defined real number, so that:
+- The propriety condition $S(Q, Q) \geq S(P, Q)$ is a comparison between finite quantities
+- The expected regret $D_\Phi(Q \| P)$ is well-defined
+- Sample averages of scores converge (law of large numbers applies)
+
+### The Log Score and Regularity
+
+The log score illustrates the subtlety of regularity. For finite discrete distributions with $K$ outcomes, the expected log score when the forecaster reports the true distribution $Q = (q_1, \ldots, q_K)$ is the negative Shannon entropy:
+
+$$
+S(Q, Q) = \sum_{k=1}^K q_k \log q_k = -H(Q)
+$$
+
+where $q_k$ is the true probability of outcome $k$ and $H(Q)$ is the Shannon entropy of $Q$. This is always finite (since $q_k \log q_k \to 0$ as $q_k \to 0$), so the log score is regular for finite outcome spaces.
+
+However, for continuous distributions with probability density function $p(x)$, the expected log score involves the **differential entropy**:
+
+$$
+S(P, P) = \int p(x) \log p(x) \, dx = -h(P)
+$$
+
+where $h(P) = -\int p(x) \log p(x)\, dx$ is the differential entropy of $P$. This can be $-\infty$ for heavy-tailed distributions. For example, certain power-law distributions $p(x) \propto x^{-\alpha}$ (where $\alpha > 1$ is the tail exponent) have infinite differential entropy. In such cases, the log score is **not regular**, and one must either restrict the class of allowed forecast distributions or use a different scoring rule.
+
+### Example: Regularity Failure
+
+Consider scoring continuous forecasts using the log score (log-likelihood). Suppose the true distribution is $Q = \text{Cauchy}(0, 1)$ (a heavy-tailed distribution) and a forecaster reports $P = \mathcal{N}(0, 1)$ (a Gaussian). Let $p(x) = \frac{1}{\sqrt{2\pi}}e^{-x^2/2}$ denote the Gaussian density and let $X$ be a random variable drawn from the true distribution $Q$. The expected log score of the forecast $P$ under the truth $Q$ is:
+
+$$
+S(P, Q) = \mathbb{E}_Q[\log p(X)] = \mathbb{E}_Q\left[-\frac{1}{2}\log(2\pi) - \frac{X^2}{2}\right]
+$$
+
+Since $X \sim \text{Cauchy}(0,1)$, we have $\mathbb{E}_Q[X^2] = \infty$ (the Cauchy distribution has no finite variance), so $S(P, Q) = -\infty$. The expected score is not finite, demonstrating a regularity failure. The CRPS, by contrast, would yield a finite score in this setting because it involves $\mathbb{E}|X|$ rather than $\mathbb{E}[X^2]$, and the Cauchy distribution has a finite mean absolute deviation from the median.
+
+---
+
+## Relationships Between Properties
+
+The properties discussed above are not independent — they interact in important ways, and certain combinations are impossible.
+
+### Impossibility Results
+
+| Desired Properties | Achievable? | Reason |
+|---|---|---|
+| Strictly proper + local + bounded | **No** | Log score is the only strictly proper local rule, and it is unbounded |
+| Strictly proper + bounded | **Yes** | Brier score, spherical score |
+| Strictly proper + local | **Yes** | Log score (uniquely) |
+| Strictly proper + decomposable + local | **No** | Log score is local but lacks a clean decomposition |
+| Strictly proper + bounded + decomposable | **Yes** | Brier score |
+
+### Decision Guide
+
+When selecting a scoring rule, the relative importance of these properties should guide the choice:
+
+- **If honest elicitation is the primary goal**: strict propriety is non-negotiable. All rules in the common scoring rules family satisfy this.
+- **If catastrophic penalties must be avoided**: require boundedness, which rules out the log score. Use the Brier or spherical score.
+- **If computational simplicity or multi-event incentive compatibility is needed**: require locality, which forces the log score (with optional clipping for practical boundedness).
+- **If diagnostic analysis of forecaster skill is needed**: require decomposability, which favors the Brier score or CRPS.
+- **If rare-event calibration matters**: prefer the log score for its extreme sensitivity near the boundary of the simplex.
+
+### Open Questions
+
+Several questions about scoring rule properties remain active areas of research:
+
+- **Multivariate locality**: How should locality be defined for multivariate forecasts? The energy score is not local; are there natural multivariate generalizations of locality?
+- **Elicitability and identifiability**: Which statistical functionals (beyond the mean and quantiles) can be elicited by proper scoring rules? This connects to the broader theory of elicitable properties (Gneiting, 2011).
+- **Approximate propriety**: How much propriety can be sacrificed for practical gains (e.g., clipping, smoothing)? Quantitative bounds on the "regret of approximate propriety" are not well understood.

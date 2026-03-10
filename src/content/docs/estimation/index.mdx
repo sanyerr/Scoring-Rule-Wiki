@@ -1,0 +1,135 @@
+---
+title: Scoring Rules and Estimation
+description: How strictly proper scoring rules connect to statistical estimation, including optimum score estimation, Bayes factors, and cross-validation.
+---
+
+Scoring rules are most commonly discussed in the context of **evaluating** probabilistic forecasts — rating how well a predicted distribution matches observed outcomes. But Gneiting and Raftery (2007) emphasize a second, equally important role: scoring rules provide **loss functions for estimation** that can be tailored to the problem at hand.
+
+This connection means that familiar estimation methods like maximum likelihood and quantile regression are special cases of a general framework: choose a strictly proper scoring rule, then estimate parameters by maximizing the average score over training data.
+
+## Optimum Score Estimation
+
+### The General Framework
+
+Suppose we want to fit a parametric model $P_\theta$ to a sample $X_1, \ldots, X_n$. Choose a strictly proper scoring rule $S$ that is appropriate for the problem, and measure the goodness-of-fit by the **mean score**:
+
+$$
+\bar{S}_n(\theta) = \frac{1}{n}\sum_{i=1}^n S(P_\theta, X_i)
+$$
+
+The **optimum score estimator** is:
+
+$$
+\hat{\theta}_n = \arg\max_\theta \bar{S}_n(\theta)
+$$
+
+If $\theta_0$ is the true parameter value, then under regularity conditions:
+
+$$
+\hat{\theta}_n \to \theta_0 \quad \text{as } n \to \infty
+$$
+
+This consistency result holds because $S$ is strictly proper — the expected score $\mathbb{E}[S(P_\theta, X)]$ is uniquely maximized at the true distribution, which corresponds to $\theta = \theta_0$ when the model is correctly specified.
+
+### Familiar Estimators as Special Cases
+
+Different scoring rules yield different estimators, and many well-known methods turn out to be optimum score estimators in disguise:
+
+| Scoring Rule | Optimum Score Estimator | Notes |
+|---|---|---|
+| Log score | **Maximum likelihood estimation** | $\hat{\theta}_{\text{MLE}} = \arg\max_\theta \sum_i \log p_\theta(X_i)$ |
+| CRPS | **CRPS estimator** (related to M-estimation) | Optimizes for the full distributional shape, not just the mode |
+| Brier score (quadratic) | **Least squares on probabilities** | Minimizes squared distance between predicted and empirical probabilities |
+| Quantile score at level $\alpha$ | **Quantile regression** (Koenker and Bassett, 1978) | $\hat{\theta} = \arg\min_\theta \sum_i \rho_\alpha(X_i - q_\alpha(\theta))$ |
+
+The key insight is that **maximum likelihood is not special** — it is simply the optimum score estimator corresponding to the log score. Other scoring rules yield other estimators, which may be preferable depending on the problem.
+
+### When Might Non-Likelihood Estimation Be Better?
+
+The log score (MLE) is the natural choice when you trust your parametric model and care about the full predictive density. But in some situations, other scoring rules yield better estimators:
+
+- **When the tails matter more than the center:** The CRPS estimator is more robust to model misspecification in the tails than MLE. Gneiting et al. (2005) showed that CRPS-based estimation of a predictive regression model gave better predictive results than maximum likelihood plug-in estimates in a meteorological application.
+- **When you only care about specific quantiles:** Quantile regression directly targets the quantile of interest, avoiding the need to specify a full likelihood.
+- **When the model is misspecified:** Different scoring rules project onto the model class differently (see the [misspecification discussion](/open-problems/#scoring-under-misspecification)). The MLE minimizes KL divergence to the model class; a CRPS estimator minimizes Cramér-von Mises distance. The latter may give more useful point forecasts even if the density estimate is less accurate overall.
+
+Optimum score estimation also connects to **M-estimation** (Huber, 1964): the class of M-estimators — which includes MLE, least absolute deviations, and Huber estimators — can be viewed as optimum score estimators where the scoring rule is derived from a strictly proper loss.
+
+---
+
+## Scoring Rules and Bayes Factors
+
+### The Connection
+
+In Bayesian model comparison, the standard tool is the **Bayes factor** — the ratio of marginal likelihoods of two competing models $H_1$ and $H_2$:
+
+$$
+B = \frac{P(\mathbf{X} \mid H_1)}{P(\mathbf{X} \mid H_2)}
+$$
+
+where $P(\mathbf{X} \mid H_k) = \int P(\mathbf{X} \mid \theta_k, H_k)\, P(\theta_k \mid H_k)\, d\theta_k$ is the marginal likelihood (or integrated likelihood) under model $H_k$.
+
+The log Bayes factor can be written as a difference of log scores:
+
+$$
+\log B = \text{LogS}(H_1, \mathbf{X}) - \text{LogS}(H_2, \mathbf{X})
+$$
+
+This reveals that **the Bayes factor is equivalent to the logarithmic scoring rule** applied to model comparison. When we use Bayes factors, we are implicitly scoring models using the log score.
+
+### Prequential Interpretation
+
+When the data arrive in a sequence $X_1, X_2, \ldots, X_n$, Dawid (1984) showed that the log marginal likelihood can be decomposed into a sum of sequential log scores:
+
+$$
+\log P(\mathbf{X} \mid H_k) = \sum_{t=1}^n \log P(X_t \mid X_1, \ldots, X_{t-1}, H_k)
+$$
+
+Each term scores the model's prediction for $X_t$ given all previous observations, using the log score. This is the **prequential** (predictive sequential) interpretation: the Bayes factor accumulates evidence by repeatedly scoring each model's one-step-ahead predictive distribution.
+
+### Beyond the Log Score: Predictive Bayes Factors
+
+Since the Bayes factor is "just" a log score comparison, a natural question is: can we replace the log score with another proper scoring rule? Gneiting and Raftery (2007) suggest that we can. Define a **predictive scoring comparison** based on any proper scoring rule $S$:
+
+$$
+\Delta S = \sum_{t=1}^n S(P_t^{(1)}, X_t) - \sum_{t=1}^n S(P_t^{(2)}, X_t)
+$$
+
+where $P_t^{(k)}$ is model $k$'s predictive distribution for $X_t$ given past data. When $S$ is the log score, this is the log Bayes factor. When $S$ is the CRPS, we get a CRPS-based model comparison that may be more robust to outliers and heavy tails.
+
+This generalizes model comparison criteria like the BIC (which approximates the log Bayes factor) to any proper scoring rule.
+
+---
+
+## Scoring Rules and Cross-Validation
+
+### Random-Fold Cross-Validation
+
+Gneiting and Raftery (2007) proposed a novel form of cross-validation motivated by the scoring rule perspective: **random-fold cross-validation**.
+
+In standard $k$-fold cross-validation, the data are split into $k$ fixed folds. In random-fold cross-validation, the fold assignment is itself random: each observation $X_i$ is scored by the model fitted to a random subset of the remaining data:
+
+$$
+S^*_{k,B} = \sum_{i=1}^{n} \mathbb{E}_D\left[\log p(X_i \mid \mathbf{X}^{(D)}, H_k)\right]
+$$
+
+where $D$ is a random subset of $\{1, \ldots, t-1, t+1, \ldots, n\}$ drawn uniformly, and $\mathbf{X}^{(D)}$ is the training set corresponding to subset $D$.
+
+The motivation is that this turns a sum of **non-identically distributed** terms (as in the prequential log score, where earlier predictions use less data) into a sum of **exchangeable** terms. This makes Monte Carlo approximation straightforward — sample random subsets, fit the model, and average the scores.
+
+### Connection to Existing Methods
+
+| Method | Scoring Rule | Data Splitting |
+|---|---|---|
+| Bayes factor | Log score | None (full posterior) |
+| BIC | Log score (approximation) | None |
+| Leave-one-out CV | Log score or other | Deterministic (each point left out once) |
+| $k$-fold CV | Log score or other | Deterministic $k$ folds |
+| Random-fold CV | Log score or other | Random subset left out |
+
+The key advantage of the scoring rule perspective is that it unifies these approaches: they all involve evaluating predictive distributions using a proper scoring rule, differing only in how the training/test split is handled and which scoring rule is used.
+
+## Open Questions
+
+- **Which scoring rule should be used for estimation?** The log score (MLE) is asymptotically efficient under correct specification, but may be suboptimal under misspecification. Are there scoring rules that are robust across a broader range of model classes?
+- **Can we characterize when CRPS estimation outperforms MLE?** Empirical evidence suggests CRPS estimators are more robust, but a general theory of their relative efficiency is lacking.
+- **How does the choice of scoring rule in cross-validation interact with model selection consistency?** Using the CRPS instead of the log score in cross-validation may select different models — when does each approach lead to better predictions?

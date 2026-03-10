@@ -1,0 +1,302 @@
+---
+title: Reciprocal Scoring Rules
+description: Scoring rules for settings without ground truth, including peer prediction mechanisms, surrogate scoring, and information-theoretic approaches, with formulae and properties.
+---
+
+In many settings, the ground truth outcome is never observed, making it impossible to evaluate a forecast against reality. **Reciprocal scoring rules** (also called peer prediction mechanisms) address this challenge by scoring each forecaster based on the reports of other forecasters rather than on a verified outcome. The key idea is to design scoring mechanisms under which truthful reporting remains a Bayesian Nash equilibrium — each forecaster maximizes their expected score by reporting honestly, given that other forecasters do the same.
+
+The foundational result in this area is the **Bayesian Truth Serum (BTS)** mechanism by Prelec (2004), which scores respondents based on how "surprisingly common" their answers are relative to the population's predictions about the answer distribution. This was followed by a series of mechanisms — the **Peer Prediction Method** of Miller, Resnick, and Zeckhauser (2005), the **Robust Bayesian Truth Serum** of Witkowski and Parkes (2012), and the **Determinant Mutual Information (DMI)** mechanism of Kong (2020) — each relaxing different assumptions about common knowledge and the information structure.
+
+Reciprocal scoring rules have found applications in peer grading, crowdsourcing, survey design, and decentralized oracle networks (e.g., prediction markets without resolution sources). The main theoretical challenge is achieving truthfulness under minimal assumptions — ideally without requiring a common prior, without known correlations, and with as few agents as possible.
+
+## Comparison of Reciprocal Mechanisms
+
+| Mechanism | Equilibrium | Requires Common Prior | Min. Agents | Detail-Free | Requires Predictions | Dominant Strategy |
+|---|---|---|---|---|---|---|
+| Peer Prediction Method | BNE | Yes | 2 | No | No | No |
+| Bayesian Truth Serum | BNE | Yes | Large | No | Yes (meta-predictions) | No |
+| Robust BTS | BNE | No | Large | Yes | Yes (meta-predictions) | No |
+| Peer Truth Serum | Approx. dominant | No | Moderate | Yes | Yes (meta-predictions) | Approximately |
+| DMI Mechanism | Dominant | No | Moderate | Yes | No | **Yes** |
+| Surrogate Scoring Rules | BNE | Partial | 2 | Partial | No | No |
+
+---
+
+## The Information Elicitation Problem
+
+### Setup
+
+There are $n$ agents, each of whom privately observes a **signal** $s_i$ drawn from a joint distribution. The mechanism designer wants each agent to truthfully report their signal but **cannot verify** the reports against ground truth. Each agent $i$ reports $r_i$, and the mechanism assigns a payment $\pi_i(r_i, r_{-i})$ based on agent $i$'s report and the reports of other agents.
+
+A mechanism is **truthful** if reporting $r_i = s_i$ is optimal for each agent:
+
+$$
+\mathbb{E}[\pi_i(s_i, r_{-i}) \mid s_i] \geq \mathbb{E}[\pi_i(r_i, r_{-i}) \mid s_i] \quad \forall r_i \neq s_i
+$$
+
+The strength of this guarantee depends on the equilibrium concept:
+
+| Equilibrium Concept | Meaning | Strength |
+|---|---|---|
+| Bayesian Nash Equilibrium (BNE) | Truthful *if* all others are truthful | Weak — multiple equilibria may exist |
+| Dominant strategy | Truthful *regardless* of what others do | Strong — no coordination needed |
+| $\varepsilon$-dominant | Truthful up to $\varepsilon$ loss regardless of others | Approximately strong |
+
+The fundamental difficulty is that BNE mechanisms always admit **uninformative equilibria** where all agents report the same constant. Dominant strategy mechanisms avoid this problem but are harder to construct.
+
+---
+
+## Peer Prediction Method
+
+### Definition
+
+The **Peer Prediction Method** (Miller, Resnick, and Zeckhauser, 2005) is the simplest reciprocal scoring mechanism. Agent $i$ is scored by applying a proper scoring rule to their report, using a randomly chosen **reference agent** $j$'s report as the "outcome":
+
+$$
+\pi_i = S(r_i, r_j)
+$$
+
+where $S$ is any strictly proper scoring rule (e.g., the log score or Brier score) and $j \neq i$ is a randomly selected peer.
+
+### Why It Works (Under Assumptions)
+
+If agents share a **common prior** $P$ over the joint signal distribution and all agents report truthfully, then agent $i$'s expected payment for reporting $r_i$ given their signal $s_i$ is:
+
+$$
+\mathbb{E}[\pi_i \mid s_i] = \mathbb{E}_{s_j \mid s_i}[S(r_i, s_j)] = \sum_{s_j} P(s_j \mid s_i) \cdot S(r_i, s_j)
+$$
+
+Since $S$ is strictly proper, this expected score is maximized when $r_i$ equals the distribution $P(\cdot \mid s_i)$ — the agent's posterior belief about the reference agent's signal. If reporting the signal $s_i$ induces this posterior (which it does when the mechanism knows the prior), then truthful reporting is a BNE.
+
+### Strengths and Weaknesses
+
+**Strengths:**
+- Conceptually simple — just apply a proper scoring rule with a peer as the "outcome"
+- Works with only 2 agents
+- Uses any off-the-shelf proper scoring rule
+
+**Weaknesses:**
+- **Requires common prior**: the mechanism designer must know the joint distribution $P(s_i, s_j)$ to set up the scoring rule correctly
+- **Only BNE truthful**: admits uninformative equilibria (e.g., all agents always report the same thing)
+- Agents are incentivized to report their **posterior about the peer**, not their raw signal — these coincide only under specific conditions
+- Vulnerable to **collusion**: agents who coordinate can achieve higher scores than truthful reporters
+
+---
+
+## Bayesian Truth Serum (BTS)
+
+### Definition
+
+The **Bayesian Truth Serum** (Prelec, 2004) asks each agent for two things:
+
+1. A **report** $r_i$ (their signal/answer)
+2. A **meta-prediction** $\hat{p}_i$ (their prediction of the distribution of reports in the population)
+
+Agent $i$'s score has two components:
+
+$$
+\pi_i = \underbrace{\log \frac{\bar{x}_{r_i}}{\hat{p}^{\text{geo}}_{r_i}}}_{\text{Information score}} + \alpha \cdot \underbrace{S(\hat{p}_i, \bar{\mathbf{x}}_{-i})}_{\text{Prediction score}}
+$$
+
+where:
+- $\bar{x}_k$ is the empirical frequency of answer $k$ in the population
+- $\hat{p}^{\text{geo}}_k = \exp\!\left(\frac{1}{n}\sum_{j} \log \hat{p}_{j,k}\right)$ is the **geometric mean** of all agents' meta-predictions for answer $k$
+- $S$ is a proper scoring rule evaluating agent $i$'s meta-prediction against the empirical distribution (excluding $i$)
+- $\alpha > 0$ controls the weight of the prediction score
+
+### The "Surprisingly Common" Principle
+
+The information score rewards answers that are **more common than predicted**. The ratio $\bar{x}_{r_i} / \hat{p}^{\text{geo}}_{r_i}$ measures how much more frequently answer $r_i$ appeared than the geometric mean of predictions would suggest. Prelec's key insight is that truthful answers are, on average, "surprisingly common" — each signal holder updates toward their own answer more than the average person does, so the actual frequency of any answer tends to exceed the average prediction of that frequency.
+
+Formally, for any answer $k$, if agents have a common prior:
+
+$$
+\mathbb{E}\left[\log \bar{x}_k - \frac{1}{n}\sum_j \log \hat{p}_{j,k}\right] \geq 0
+$$
+
+with equality only when $k$ is uninformative. This asymmetry provides the incentive for truthful reporting.
+
+### Strengths and Weaknesses
+
+**Strengths:**
+- Does not require the mechanism designer to know the prior (agents reveal it through meta-predictions)
+- Elegant information-theoretic foundation — the "surprisingly common" insight
+- Works for any number of answer categories
+
+**Weaknesses:**
+- **Requires common prior** among agents (though not from the designer)
+- Requires a **large number of agents** for the law-of-large-numbers approximation to hold
+- Agents must provide meta-predictions — higher cognitive burden
+- Only BNE truthful — uninformative equilibria still exist
+- Score depends on the log of empirical frequencies, which is undefined if $\bar{x}_k = 0$ for some category
+
+---
+
+## Robust Bayesian Truth Serum (RBTS)
+
+### Definition
+
+The **Robust BTS** (Witkowski and Parkes, 2012) eliminates the common prior assumption by modifying the information score. Instead of comparing against the geometric mean of predictions, it compares each agent's report against a **different summary** of the meta-predictions.
+
+For agent $i$ reporting answer $k$, the RBTS score is:
+
+$$
+\pi_i = \mathbf{1}[r_i = k] \cdot \log \frac{\bar{x}_{k,-i}}{\hat{p}_{j,k}} + \alpha \cdot S(\hat{p}_i, \bar{\mathbf{x}}_{-i})
+$$
+
+where $j$ is a randomly selected reference agent and $\bar{x}_{k,-i}$ is the frequency of answer $k$ excluding agent $i$.
+
+The key modification is that the denominator uses a **single reference agent's** prediction rather than the geometric mean. This breaks the dependence on the common prior at the cost of requiring more agents (to make $\bar{x}_{k,-i}$ a reliable estimate).
+
+### Strengths and Weaknesses
+
+**Strengths:**
+- **No common prior required** — agents can have heterogeneous beliefs
+- Detail-free — the mechanism designer needs no knowledge of the signal structure
+- Still leverages the "surprisingly common" principle
+
+**Weaknesses:**
+- Requires a large number of agents
+- Only BNE truthful
+- Higher variance than BTS due to using a single reference agent in the denominator
+
+---
+
+## DMI Mechanism
+
+### Definition
+
+The **Determinant Mutual Information (DMI)** mechanism (Kong, 2020) achieves the gold standard: **dominant strategy truthfulness** without requiring a common prior. For $n$ agents answering a question with $K$ possible answers, split agents into two groups $A$ and $B$ of equal size. Construct the $K \times K$ **agreement matrix** $M$ where:
+
+$$
+M_{k,l} = \frac{1}{|A|} \sum_{i \in A} \mathbf{1}[r_i = k] \cdot \frac{1}{|B|} \sum_{j \in B} \mathbf{1}[r_j = l]
+$$
+
+Wait — more precisely, for each pair $(i, j)$ with $i \in A, j \in B$, entry $M_{k,l}$ counts the frequency of the pair of reports $(k, l)$. The DMI score for agent $i \in A$ who reported answer $k$ is:
+
+$$
+\pi_i = \det(M^{-i})_k
+$$
+
+where $M^{-i}$ is the agreement matrix computed excluding agent $i$, and $\det(M^{-i})_k$ is the cofactor expansion along the row corresponding to answer $k$.
+
+### Why Determinants?
+
+The determinant captures **mutual information** between the two groups' reports. If agents report truthfully and their signals are correlated (i.e., informative), the agreement matrix $M$ will have high rank and large determinant. If agents randomize or collude on a fixed answer, $M$ collapses toward a rank-1 matrix with determinant near zero.
+
+The connection to mutual information is:
+
+$$
+\det(M) \propto \exp\left(\sum_{k,l} M_{k,l} \log \frac{M_{k,l}}{M_{k,\cdot} M_{\cdot,l}}\right) = \exp(I(R_A; R_B))
+$$
+
+where $I(R_A; R_B)$ is the mutual information between the two groups' reports. By using cofactors, the mechanism ensures that each agent's marginal contribution to the determinant is maximized by truthful reporting.
+
+### Strengths and Weaknesses
+
+**Strengths:**
+- **Dominant strategy truthful** — the strongest incentive guarantee
+- **No common prior** required — works with heterogeneous beliefs
+- Detail-free — mechanism designer needs no distributional knowledge
+- Does not require meta-predictions — only a single report per agent
+
+**Weaknesses:**
+- Requires $n \geq 2K$ agents (two groups, each large enough to construct the $K \times K$ matrix)
+- Computationally more expensive — determinant computation is $O(K^3)$
+- Assumes agents' signals are **stochastically relevant** (correlated) — fails if signals are independent
+- The dominant strategy result holds in expectation; finite-sample behavior can be noisy
+
+---
+
+## Surrogate Scoring Rules
+
+### Definition
+
+**Surrogate scoring rules** (Witkowski et al., 2017; Liu and Chen, 2021) take a different approach: instead of designing a novel mechanism, they use a standard proper scoring rule but replace the unobserved outcome with a **surrogate outcome** constructed from peer reports.
+
+Given a proper scoring rule $S$, agent $i$'s report $r_i$, and a surrogate outcome $\tilde{y}_i$ derived from peer reports:
+
+$$
+\pi_i = S(r_i, \tilde{y}_i)
+$$
+
+The simplest surrogate is a single peer's report: $\tilde{y}_i = r_j$ for a random $j \neq i$, which recovers the Peer Prediction Method. More sophisticated surrogates aggregate multiple peer reports.
+
+### Conditions for Truthfulness
+
+For the surrogate scoring rule to be truthful, the surrogate $\tilde{y}_i$ must satisfy a **sufficiency** condition: the conditional distribution of $\tilde{y}_i$ given agent $i$'s signal $s_i$ must be the same whether or not agent $i$ reports truthfully. Formally:
+
+$$
+P(\tilde{y}_i \mid s_i, r_i = s_i) = P(\tilde{y}_i \mid s_i)
+$$
+
+This holds automatically when the surrogate is constructed from other agents' reports (which are independent of $r_i$ by assumption), so the key question reduces to whether:
+
+$$
+\arg\max_{r_i} \mathbb{E}[S(r_i, \tilde{y}_i) \mid s_i] = s_i
+$$
+
+If $S$ is strictly proper and $\tilde{y}_i$ is a **sufficient statistic** for the peer signal distribution given $s_i$, this condition holds.
+
+### Surrogate CRPS and Surrogate Log Score
+
+The surrogate framework extends beyond categorical settings. For continuous signals, one can use:
+
+- **Surrogate CRPS**: agent $i$ reports a distribution $F_i$, and the surrogate outcome is the report of agent $j$. The score is $\text{CRPS}(F_i, r_j)$.
+- **Surrogate log score**: agent $i$ reports a density $f_i$, scored as $\log f_i(r_j)$.
+
+| Surrogate Rule | Base Rule | Surrogate Outcome | Preserves Locality | Preserves Boundedness |
+|---|---|---|---|---|
+| Surrogate Brier | Brier score | Single peer report | No | Yes |
+| Surrogate log | Log score | Single peer report | Yes | No |
+| Surrogate CRPS | CRPS | Single peer report | No | Depends |
+| Aggregated surrogate | Any proper rule | Weighted peer aggregate | Depends on base | Depends on base |
+
+**Strengths:**
+- Modular — any proper scoring rule can be "surrogatified"
+- Inherits the properties (locality, boundedness, sensitivity) of the base rule
+- Works with as few as 2 agents
+- Extends to continuous signals and distributional reports
+
+**Weaknesses:**
+- Only BNE truthful (inherits the equilibrium multiplicity problem)
+- Requires signals to be **conditionally independent** given an underlying state — fails with correlated noise
+- Surrogate outcome adds noise compared to the true outcome, reducing the effective incentive strength
+- Partial common prior assumptions may be needed (agents must understand the correlation structure)
+
+---
+
+## Applications
+
+### Peer Grading
+
+In educational settings (e.g., MOOCs), students grade each other's assignments. Reciprocal scoring rules incentivize honest grading effort:
+
+$$
+\text{Payment}_i = S(\text{grade}_i, \text{grade}_j) \quad \text{(surrogate scoring)}
+$$
+
+where student $i$'s grade of an assignment is compared against student $j$'s independent grade of the same assignment. The Peer Prediction Method and its variants are used in platforms like Coursera and edX.
+
+### Crowdsourcing
+
+When collecting labels from crowd workers (e.g., Amazon Mechanical Turk), reciprocal scoring provides quality incentives without gold-standard labels. The DMI mechanism is particularly attractive here because:
+- Workers cannot coordinate (dominant strategy)
+- No prior knowledge of task difficulty is needed (detail-free)
+- Only one label per worker per task is needed (no meta-predictions)
+
+### Decentralized Oracles
+
+Blockchain prediction markets and decentralized oracle networks (e.g., Kleros, UMA) need to resolve outcomes without a trusted authority. Reciprocal scoring rules provide a game-theoretic foundation:
+
+| Platform | Mechanism Type | Key Feature |
+|---|---|---|
+| Kleros | Schelling point + appeals | Focal point coordination |
+| UMA | Optimistic oracle + DVM | Dispute resolution via token voting |
+| Augur | Designated reporter + dispute | Staked reporting with escalation |
+
+These systems typically combine reciprocal scoring ideas with economic staking (agents put up collateral) to strengthen incentives beyond what BNE alone provides.
+
+### Survey Design
+
+Traditional surveys rely on intrinsic motivation for honest responses. Adding BTS-style scoring to surveys has been shown to improve response quality for sensitive questions (e.g., drug use, political opinions) where social desirability bias would otherwise distort answers. The "surprisingly common" principle is particularly effective: respondents who hold a minority but truthful view are rewarded because their answer will be more common than predicted by those who do not share the view.

@@ -1,0 +1,41 @@
+---
+title: Scoring Rules
+description: A research wiki on scoring rules for probabilistic forecasting — theory, practice, and open problems.
+template: splash
+hero:
+  tagline: Theory, practice, and open problems in evaluating probabilistic forecasts
+  actions:
+    - text: Desirable Properties
+      link: /properties/
+      icon: right-arrow
+    - text: Common Scoring Rules
+      link: /common/
+      icon: right-arrow
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+## Topics
+
+<CardGrid>
+  <Card title="Desirable Properties" icon="open-book">
+    Propriety, locality, sensitivity, decomposability, and other properties that make scoring rules useful. [Read more →](/properties/)
+  </Card>
+  <Card title="Common Scoring Rules" icon="document">
+    The Brier score, logarithmic score, spherical score, CRPS, and their relationships. [Read more →](/common/)
+  </Card>
+  <Card title="Asymmetric Scoring Rules" icon="setting">
+    Weighted and threshold-weighted rules for settings where error costs are directionally asymmetric. [Read more →](/asymmetric/)
+  </Card>
+  <Card title="Scoring Rules and Estimation" icon="rocket">
+    Optimum score estimation, Bayes factors, and cross-validation — how scoring rules connect to statistical inference. [Read more →](/estimation/)
+  </Card>
+  <Card title="Reciprocal Scoring Rules" icon="puzzle">
+    Peer prediction mechanisms and scoring without ground truth — BTS, DMI, and surrogate scoring. [Read more →](/reciprocal/)
+  </Card>
+</CardGrid>
+
+## About This Wiki
+
+This wiki surveys the theory and application of **scoring rules** — functions that evaluate the quality of probabilistic forecasts by assigning a numerical score given the forecast distribution and the realized outcome. Scoring rules are central to weather forecasting, prediction markets, machine learning evaluation, expert elicitation, and decision analysis.

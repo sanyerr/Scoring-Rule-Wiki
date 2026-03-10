@@ -1,0 +1,390 @@
+---
+title: Asymmetric Scoring Rules
+description: Scoring rules that weight errors differently depending on the direction of the miss, with formulae, properties, and applications to extreme events and risk management.
+---
+
+Standard proper scoring rules treat errors symmetrically — overestimating the probability of an event is penalized the same as underestimating it by the same amount. In many real-world applications, however, the costs of different types of forecast errors are highly asymmetric. A weather service that fails to warn of a hurricane faces far greater consequences than one that issues an unnecessary warning. Similarly, in medical screening, missing a disease (false negative) is usually far worse than a false alarm (false positive).
+
+**Asymmetric scoring rules** address this by weighting errors differently depending on the direction or type of the miss. These rules modify the standard proper scoring rule framework to incorporate a loss or cost structure that reflects the decision context. The challenge is to do this while preserving propriety — ensuring that the forecaster still has an incentive to report their true beliefs rather than strategically biasing their forecasts toward the direction that incurs lower penalties.
+
+Several approaches have been developed. Weighted scoring rules apply a weight function $w(x)$ that modulates the penalty depending on the outcome. Threshold-weighted scoring rules focus evaluation on particular probability ranges or outcome regions that are most relevant for the decision at hand. These methods are particularly important in fields like extreme weather prediction, financial risk management, and public health, where the asymmetry of consequences is a defining feature of the problem.
+
+## Overview of Asymmetric Approaches
+
+| Approach | Mechanism | Preserves Propriety | Bounded | Local | Primary Domain |
+|---|---|---|---|---|---|
+| Weighted Brier score | Outcome-dependent weight $w(o)$ | Yes (under conditions) | Yes | No | Categorical |
+| Weighted log score | Outcome-dependent weight $w(o)$ | Yes (under conditions) | No | Yes | Categorical |
+| Threshold-weighted CRPS | Restricts integration to a region | Yes | Depends | No | Continuous |
+| Quantile score (check loss) | Asymmetric slopes for over/under | Yes | Yes | N/A (point forecast) | Continuous |
+| Expectile score | Asymmetric squared loss | Yes | No | N/A (point forecast) | Continuous |
+| Conditional likelihood | Conditions on extreme outcomes | **Not always** | No | Yes | Continuous |
+
+---
+
+## Weighted Proper Scoring Rules
+
+### General Construction
+
+The standard approach to introducing asymmetry into a proper scoring rule is **outcome-dependent weighting**. Given a base scoring rule $S(\mathbf{f}, y)$ and a non-negative weight function $w(y)$, the weighted scoring rule is:
+
+$$
+S_w(\mathbf{f}, y) = w(y) \cdot S(\mathbf{f}, y)
+$$
+
+However, naive weighting generally **destroys propriety**. Multiplying a proper scoring rule by $w(y)$ changes the expected score in a way that may no longer be minimized by the true distribution. The correct construction, due to Gneiting and Raftery (2007), requires a more careful approach.
+
+### Weighted Brier Score
+
+For a binary forecast $f \in [0,1]$ with outcome $o \in \{0,1\}$ and weights $w_0, w_1 > 0$ for the two outcomes:
+
+$$
+\text{BS}_w(f, o) = w_o \cdot (f - o)^2
+$$
+
+This **is** proper provided the forecaster knows the weights in advance. The expected weighted Brier score under true probability $p$ is:
+
+$$
+\mathbb{E}_p[\text{BS}_w(f, o)] = w_1 \cdot p \cdot (f - 1)^2 + w_0 \cdot (1 - p) \cdot f^2
+$$
+
+Taking the derivative with respect to $f$ and setting it to zero:
+
+$$
+f^* = \frac{w_1 \, p}{w_1 \, p + w_0 \, (1 - p)}
+$$
+
+This reveals the key subtlety: the optimal report $f^*$ equals the true probability $p$ **only when** $w_0 = w_1$. When the weights differ, the optimal report is a distorted version of $p$. The rule is proper in the sense that it elicits a well-defined functional of the true distribution, but that functional is not the probability itself — it is a **cost-weighted probability**.
+
+To preserve propriety for the actual probability $p$, the correct construction uses a different form. The **proper weighted Brier score** is:
+
+$$
+\text{BS}_w^{\text{proper}}(f, o) = -2w_o \, f + w_1 \, f^2 + w_0 \, (1-f)^2
+$$
+
+which ensures that $\mathbb{E}_p[\text{BS}_w^{\text{proper}}(f, o)]$ is minimized at $f = p$ regardless of the weight ratio.
+
+### Weighted Log Score
+
+For the logarithmic score, outcome-dependent weighting takes the form:
+
+$$
+\text{LS}_w(\mathbf{f}, j) = w_j \cdot \log f_j
+$$
+
+Unlike the Brier score, weighting the log score preserves **locality** — the score still depends only on $f_j$. The expected weighted log score under the true distribution $\mathbf{p}$ is:
+
+$$
+\mathbb{E}_{\mathbf{p}}[\text{LS}_w(\mathbf{f}, j)] = \sum_{k=1}^{K} p_k \, w_k \, \log f_k
+$$
+
+This is maximized when $f_k \propto p_k$ for all $k$ (since the weights are constants known to the forecaster), so the weighted log score remains proper for the true distribution. The key insight is that because the log score is local, outcome-dependent weighting does not distort the optimal report.
+
+**Strengths:**
+- Preserves locality — rare among weighted scoring rules
+- Straightforward to implement
+- Naturally emphasizes high-consequence outcomes
+
+**Weaknesses:**
+- Still unbounded — a weighted log score can produce $-\infty$ for any outcome, not just the heavily weighted one
+- The weights must be chosen in advance and communicated to the forecaster
+
+---
+
+## Threshold-Weighted CRPS
+
+### Definition
+
+The **threshold-weighted CRPS** (twCRPS) restricts the standard CRPS integration to a region of interest using a non-negative weight function $w(x)$:
+
+$$
+\text{twCRPS}(F, y) = \int_{-\infty}^{\infty} w(x) \left(F(x) - \mathbf{1}[x \geq y]\right)^2 dx
+$$
+
+This is strictly proper for any non-negative, not-identically-zero weight function $w$. Common choices include:
+
+| Weight Function | Formula | Emphasizes |
+|---|---|---|
+| Right-tail emphasis | $w(x) = \mathbf{1}[x \geq t]$ | Outcomes above threshold $t$ |
+| Left-tail emphasis | $w(x) = \mathbf{1}[x \leq t]$ | Outcomes below threshold $t$ |
+| Interval emphasis | $w(x) = \mathbf{1}[a \leq x \leq b]$ | Outcomes in $[a, b]$ |
+| Smooth right-tail | $w(x) = \Phi\!\left(\frac{x - t}{\sigma}\right)$ | Gradually increasing weight above $t$ |
+| Outcome CDF | $w(x) = F_{\text{clim}}(x)^r$ | Extreme quantiles of the climatological distribution |
+
+### Why Threshold Weighting Preserves Propriety
+
+The key result (Gneiting and Ranjan, 2011) is that the CRPS integral can be decomposed pointwise. At each threshold $x$, the integrand $(F(x) - \mathbf{1}[x \geq y])^2$ is a proper scoring rule for the binary event "Will the outcome exceed $x$?" Multiplying by a non-negative weight $w(x)$ and integrating preserves propriety because:
+
+1. A non-negative mixture of proper scoring rules is proper
+2. Integration over $x$ is a continuous non-negative mixture
+
+This means the forecaster's expected twCRPS is minimized by reporting their true belief $F$ regardless of the choice of $w$.
+
+### Practical Computation
+
+For an ensemble forecast $\{x_1, \ldots, x_M\}$ (sorted) with observation $y$, the twCRPS can be computed as:
+
+$$
+\text{twCRPS} = \frac{1}{M} \sum_{i=1}^{M} w_i \left|x_i - y\right| - \frac{1}{2M^2} \sum_{i=1}^{M}\sum_{j=1}^{M} w_{ij} \left|x_i - x_j\right|
+$$
+
+where $w_i$ and $w_{ij}$ are appropriately defined from the weight function. For indicator weight functions $w(x) = \mathbf{1}[x \geq t]$, computation simplifies because only ensemble members and the observation above $t$ contribute.
+
+**Strengths:**
+- Strictly proper for any non-negative weight function — extremely flexible
+- Directly targets the outcome region that matters for the decision
+- Retains the CRPS's interpretability (same units as the variable)
+- Admits decomposition into reliability and resolution components
+
+**Weaknesses:**
+- Choice of weight function introduces a subjective element
+- With sharp indicator weights, the effective sample size can be small (few ensemble members above a high threshold), leading to noisy estimates
+- Not local — still depends on the entire forecast CDF (within the weighted region)
+- Comparing twCRPS values across different weight functions is not meaningful
+
+---
+
+## Quantile Score (Check Loss)
+
+### Definition
+
+The **quantile score** evaluates a point forecast $q$ intended as the $\alpha$-quantile of the outcome distribution, given the realized outcome $y$:
+
+$$
+S_\alpha(q, y) = \rho_\alpha(y - q) = (y - q)(\alpha - \mathbf{1}[y < q])
+$$
+
+where $\rho_\alpha$ is the **check function** (or pinball loss):
+
+$$
+\rho_\alpha(u) =
+\begin{cases}
+\alpha \, u & \text{if } u \geq 0 \\
+(\alpha - 1) \, u & \text{if } u < 0
+\end{cases}
+$$
+
+The asymmetry parameter $\alpha \in (0, 1)$ controls the relative penalty for over- versus under-prediction. When $\alpha = 0.5$, the check function reduces to $|u|/2$ (symmetric absolute error, eliciting the median). For $\alpha > 0.5$, under-prediction is penalized more heavily; for $\alpha < 0.5$, over-prediction is penalized more.
+
+### Propriety and Elicitability
+
+The quantile score is **consistent** (the proper scoring rule analogue for point forecasts) for the $\alpha$-quantile: the expected score $\mathbb{E}_Y[\rho_\alpha(Y - q)]$ is minimized when $q = F_Y^{-1}(\alpha)$, the true $\alpha$-quantile of the outcome distribution.
+
+This makes quantiles **elicitable** — there exists a scoring function whose expectation is uniquely minimized at the true quantile. This is the foundation for quantile regression (Koenker and Bassett, 1978).
+
+### Connection to the CRPS
+
+The CRPS can be expressed as an integral of quantile scores over all quantile levels:
+
+$$
+\text{CRPS}(F, y) = 2 \int_0^1 \rho_\alpha\!\left(y - F^{-1}(\alpha)\right) d\alpha
+$$
+
+This decomposition reveals that the CRPS simultaneously evaluates all quantiles of the forecast distribution, while the quantile score focuses on a single quantile level. The threshold-weighted CRPS can equivalently be expressed as a weighted integral of quantile scores.
+
+### Value-at-Risk Application
+
+In financial risk management, the $\alpha$-quantile of the loss distribution is the **Value-at-Risk** at level $\alpha$:
+
+$$
+\text{VaR}_\alpha(L) = F_L^{-1}(\alpha)
+$$
+
+The quantile score at level $\alpha = 0.99$ directly evaluates VaR forecasts, penalizing under-estimation of the 99th percentile loss (which means underestimating risk) by a factor of $\alpha / (1-\alpha) = 99$ more than over-estimation.
+
+**Strengths:**
+- Clean, interpretable asymmetry controlled by a single parameter $\alpha$
+- Consistent for quantiles — strong theoretical grounding
+- Foundation for quantile regression
+- Direct connection to VaR in risk management
+- Computationally trivial
+
+**Weaknesses:**
+- Evaluates only a **single point** of the forecast distribution — does not assess calibration of the full distribution
+- Linear in the residual — less sensitive to large errors than squared losses
+- Multiple quantile scores at different levels are needed for a comprehensive evaluation (leading to the CRPS)
+
+---
+
+## Expectile Score
+
+### Definition
+
+The **expectile score** generalizes the quantile score by replacing the piecewise linear loss with a piecewise quadratic loss. For an asymmetry parameter $\tau \in (0, 1)$ and a point forecast $e$:
+
+$$
+S_\tau(e, y) = |\mathbf{1}[y \leq e] - \tau| \cdot (y - e)^2
+$$
+
+Equivalently:
+
+$$
+S_\tau(e, y) =
+\begin{cases}
+\tau \cdot (y - e)^2 & \text{if } y \geq e \\
+(1 - \tau) \cdot (y - e)^2 & \text{if } y < e
+\end{cases}
+$$
+
+When $\tau = 0.5$, this is the ordinary squared error (eliciting the mean). The $\tau$-expectile $e_\tau$ of a distribution $F$ is defined as the value minimizing the expected asymmetric squared loss:
+
+$$
+e_\tau = \arg\min_e \; \mathbb{E}_F[S_\tau(e, Y)]
+$$
+
+### Connection to Expected Shortfall
+
+Unlike Value-at-Risk, **Expected Shortfall** (also called CVaR or tail conditional expectation) is **not elicitable** on its own — there is no scoring function whose expectation is uniquely minimized at the true ES. This is a celebrated impossibility result (Gneiting, 2011).
+
+However, expectiles provide a back door. Ziegel (2016) showed that there is a one-to-one mapping between expectiles and Expected Shortfall values:
+
+$$
+\text{ES}_\alpha = e_\tau + \frac{e_\tau - \mu}{(1 - 2\tau)}\quad \text{where } \tau = \tau(\alpha)
+$$
+
+Since expectiles *are* elicitable (via the expectile score), this connection allows indirect evaluation of ES forecasts through expectile scoring.
+
+### Comparison: Quantile Score vs. Expectile Score
+
+| Property | Quantile Score | Expectile Score |
+|---|---|---|
+| Loss shape | Piecewise linear | Piecewise quadratic |
+| Elicits | $\alpha$-quantile | $\tau$-expectile |
+| Sensitivity to outliers | Low (linear penalty) | High (quadratic penalty) |
+| Connection to | VaR, median | ES, mean |
+| Differentiability | Not differentiable at $y = q$ | Differentiable everywhere |
+| Use in regression | Quantile regression | Expectile regression |
+
+**Strengths:**
+- Elicits expectiles, which are closely connected to Expected Shortfall
+- Differentiable everywhere — smoother optimization than quantile loss
+- More sensitive to the magnitude of large errors (quadratic vs. linear)
+
+**Weaknesses:**
+- Expectiles lack the direct probabilistic interpretation of quantiles (the $\tau$-expectile is not "the value exceeded with probability $1-\tau$")
+- More sensitive to outliers than the quantile score — can be dominated by extreme observations
+- Less widely known among practitioners than quantile scoring
+
+---
+
+## Interval Score
+
+### Definition
+
+Interval forecasts are a natural special case of quantile prediction: a central $(1 - \alpha) \times 100\%$ prediction interval $[l, u]$ is defined by the $\alpha/2$ and $1 - \alpha/2$ quantiles. The **interval score** (Gneiting and Raftery, 2007) evaluates such interval forecasts directly:
+
+$$
+S_\alpha^{\text{int}}(l, u; x) = (u - l) + \frac{2}{\alpha}(l - x)\,\mathbf{1}\{x < l\} + \frac{2}{\alpha}(x - u)\,\mathbf{1}\{x > u\}
+$$
+
+where $[l, u]$ is the forecast interval at level $1 - \alpha$ and $x$ is the observed outcome.
+
+### Interpretation
+
+The interval score has three interpretable components:
+
+1. **Width penalty** $(u - l)$: rewards narrow intervals (sharpness)
+2. **Left miss penalty** $\frac{2}{\alpha}(l - x)\,\mathbf{1}\{x < l\}$: penalizes when the observation falls below the interval
+3. **Right miss penalty** $\frac{2}{\alpha}(x - u)\,\mathbf{1}\{x > u\}$: penalizes when the observation falls above the interval
+
+The $2/\alpha$ multiplier on the miss penalties ensures that the scoring rule is proper — making the interval wider always reduces the miss penalty, but at the cost of the width penalty. The optimal trade-off is achieved by the true quantile interval.
+
+Lower is better. The interval score equals the interval width when the observation falls inside, and adds a penalty proportional to the distance of the miss when the observation falls outside.
+
+### Connection to the Quantile Score
+
+The interval score is closely related to the quantile score. In fact, it can be shown that $S_\alpha^{\text{int}}$ is the sum of the quantile scores at levels $\alpha/2$ and $1 - \alpha/2$ (up to a constant), making it a proper scoring rule by construction.
+
+### Example
+
+Consider a 90% prediction interval ($\alpha = 0.10$) of $[2, 8]$ with observation $x = 10$:
+
+$$
+S_{0.10}^{\text{int}} = (8 - 2) + \frac{2}{0.10}(10 - 8) = 6 + 40 = 46
+$$
+
+The width contributes 6 and the right miss contributes 40 — the large miss penalty ($20\times$ the overshoot) reflects the high confidence level. Compare with an observation inside the interval, $x = 5$:
+
+$$
+S_{0.10}^{\text{int}} = (8 - 2) + 0 + 0 = 6
+$$
+
+Only the width penalty applies.
+
+**Strengths:**
+- Directly evaluates prediction intervals, the most common form of uncertainty communication
+- Proper scoring rule — incentivizes honest interval reporting
+- Intuitive decomposition into sharpness (width) and calibration (miss) components
+- The penalty scaling $2/\alpha$ naturally increases for higher-confidence intervals
+
+**Weaknesses:**
+- Only evaluates two quantiles — does not assess the full predictive distribution
+- Sensitive to the choice of confidence level $\alpha$
+- The width and miss penalties are on different scales, making the raw score harder to interpret
+
+---
+
+## Conditional and Censored Likelihood Scoring
+
+### Conditional Likelihood
+
+An alternative approach to focusing on extremes is to **condition** the scoring on whether the outcome falls in a region of interest $A$:
+
+$$
+S_{\text{cond}}(f, y) = \log f(y \mid Y \in A) \cdot \mathbf{1}[y \in A]
+$$
+
+For instance, setting $A = \{y : y > t\}$ evaluates only the conditional density above a threshold $t$. This approach is used in extreme weather verification (e.g., evaluating precipitation forecasts only on days when it actually rained).
+
+**The problem**: conditional likelihood scoring is generally **not proper**. A forecaster who believes $P(Y \in A) = 0.01$ can improve their conditional likelihood score by distorting their forecast to place more density in $A$, even though this worsens the overall forecast. The issue is that conditioning on the outcome introduces selection bias.
+
+### Censored Likelihood
+
+Diks et al. (2011) proposed the **censored likelihood** as a proper alternative:
+
+$$
+S_{\text{cens}}(F, y) =
+\begin{cases}
+\log f(y) & \text{if } y \in A \\
+\log(1 - F(A)) & \text{if } y \notin A
+\end{cases}
+$$
+
+where $f$ is the forecast density and $F(A) = \int_A f(x)\, dx$. The key difference is that when $y \notin A$, the forecaster is still scored — they receive a score based on how much probability mass they assigned *outside* the region. This eliminates the gaming incentive.
+
+The censored likelihood is strictly proper: the expected score is maximized when the forecast density matches the true density everywhere, not just in the region $A$.
+
+**Strengths:**
+- Focuses evaluation on the region of interest while remaining proper
+- Retains the locality of the log score within region $A$
+- Natural extension of likelihood-based evaluation
+
+**Weaknesses:**
+- Unbounded (inherits the log score's $-\infty$ issue)
+- Score for $y \notin A$ is less informative (only measures total probability of $A^c$)
+- Requires a density forecast, not just a CDF
+
+---
+
+## Design Considerations
+
+### Choosing the Asymmetry Structure
+
+The choice of asymmetric scoring rule should be driven by the decision problem:
+
+| Decision Context | Recommended Approach | Rationale |
+|---|---|---|
+| Binary event with unequal misclassification costs | Weighted Brier or weighted log score | Directly encodes the cost ratio |
+| Continuous variable, extreme upper tail matters | twCRPS with right-tail weight | Proper; focuses CRPS on the tail |
+| Risk management (VaR reporting) | Quantile score at level $\alpha$ | Directly elicits VaR |
+| Risk management (ES reporting) | Expectile score or joint VaR-ES scoring | ES is not elicitable alone; expectiles provide a workaround |
+| Density forecast, extreme events | Censored likelihood | Proper focus on tail density |
+| General emphasis on rare outcomes | twCRPS or weighted log score | Flexible; preserves propriety |
+
+### Pitfalls
+
+1. **Post-hoc asymmetry**: applying asymmetric scoring after forecasts have been issued — when the forecaster optimized for a symmetric rule — does not produce meaningful rankings. The asymmetry must be communicated in advance.
+
+2. **Conflating asymmetry with skill**: a forecaster evaluated with a right-tail-weighted score may appear skillful simply because their forecast distribution has a heavy right tail, not because they are good at predicting extreme events. Skill scores (comparing against a reference forecast like climatology) are essential.
+
+3. **Over-weighting rare events**: extreme weight functions (e.g., $w(x) = \mathbf{1}[x > t_{0.999}]$) reduce the effective sample size to near zero, making score estimates unreliable. Smooth weight functions are preferable in small samples.

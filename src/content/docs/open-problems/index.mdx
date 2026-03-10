@@ -1,0 +1,377 @@
+---
+title: Open Problems in Scoring Rules
+description: Unsolved questions and active research frontiers in the theory and application of scoring rules, including multivariate scoring, elicitability, misspecification, and decision-theoretic connections.
+---
+
+Despite decades of research, several fundamental questions about scoring rules remain open. These range from theoretical gaps in the characterization of proper scoring rules on general outcome spaces to practical challenges in evaluating high-dimensional probabilistic forecasts, aggregating multiple scoring rules, and designing incentive-compatible mechanisms for complex elicitation tasks.
+
+One major frontier is **scoring rules for multivariate and structured outcomes**. While the theory for univariate continuous and finite discrete outcomes is mature, extending it to high-dimensional distributions, functional data, or combinatorial outcome spaces (e.g., rankings, graphs) remains challenging. The **energy score** and **variogram score** are commonly used for multivariate forecasts, but they have known limitations in discriminative ability, and there is no consensus on what the "right" multivariate scoring rule is.
+
+Another active area concerns the **interface between scoring rules and decision-making**. Classical scoring rule theory evaluates forecasts in isolation, but in practice forecasts are used to make decisions. Murphy (1977) showed that a forecast is valuable if and only if it improves decisions across a class of cost-loss ratios, but formalizing this connection for modern decision pipelines — involving sequential decisions, multiple stakeholders, or algorithmic consumers — remains largely unsolved.
+
+## Landscape of Open Problems
+
+| Problem Area | Central Question | Current Status | Difficulty |
+|---|---|---|---|
+| Multivariate proper scoring rules | What is the best strictly proper scoring rule for high-dimensional forecasts? | Energy score dominates practice; theoretical alternatives proposed but not widely adopted | High |
+| Elicitable functionals | Which statistical functionals can be elicited by a scoring rule? | Characterized for means, quantiles, expectiles; open for many risk measures | Medium–High |
+| Scoring rule aggregation | How should multiple scoring rules be combined into a single evaluation? | No general theory; ad-hoc approaches dominate | Medium |
+| Sequential and online scoring | How should scoring rules account for temporal dependence in forecast sequences? | Prequential framework exists; open questions on adaptivity and regret bounds | High |
+| Scoring with partial information | How to score forecasts when the outcome is partially observed or censored? | Active research; connections to survival analysis and missing data | Medium |
+| Incentives under misspecification | Does propriety hold when forecasters use misspecified models? | Generally no; robustness poorly understood | High |
+| Scoring for LLMs and AI systems | How to score probabilistic outputs of language models and generative AI? | Emerging area; no established framework | High |
+
+---
+
+## Multivariate and High-Dimensional Scoring
+
+### The Problem
+
+For a $d$-dimensional forecast distribution $F$ and observation $\mathbf{y} \in \mathbb{R}^d$, the **energy score** is the standard choice:
+
+$$
+\text{ES}(F, \mathbf{y}) = \mathbb{E}_F \lVert \mathbf{X} - \mathbf{y} \rVert - \frac{1}{2} \mathbb{E}_F \lVert \mathbf{X} - \mathbf{X}' \rVert
+$$
+
+where $\mathbf{X}, \mathbf{X}'$ are independent draws from $F$. The energy score is strictly proper, but Pinson and Tastu (2013) and Scheuerer and Hamill (2015) demonstrated a critical weakness: it is **insensitive to misspecification of the dependence structure**. Two forecast distributions with the same marginals but very different correlations can receive nearly identical energy scores.
+
+### Why the Energy Score Fails at Dependence
+
+The energy score can be decomposed as:
+
+$$
+\text{ES}(F, \mathbf{y}) = \sum_{i=1}^{d} \text{CRPS}(F_i, y_i) + R(F, \mathbf{y})
+$$
+
+where $F_i$ is the $i$-th marginal and $R$ is a remainder term that captures dependence. The problem is that $R$ is typically **small relative to the marginal terms** — the energy score is dominated by its marginal CRPS components, making it a poor discriminator of correlation structure.
+
+### Proposed Alternatives
+
+**Variogram score.** The variogram score of order $p$ (Scheuerer and Hamill, 2015) directly targets pairwise dependence:
+
+$$
+\text{VS}_p(F, \mathbf{y}) = \sum_{i=1}^{d}\sum_{j=1}^{d} w_{ij} \left( |y_i - y_j|^p - \mathbb{E}_F|X_i - X_j|^p \right)^2
+$$
+
+where $w_{ij}$ are non-negative weights. The variogram score compares the observed pairwise differences $|y_i - y_j|^p$ against their forecast expectations, directly penalizing incorrect dependence structure.
+
+**However**, the variogram score is **not proper** in general. A forecaster can improve their expected variogram score by distorting their marginals, even if their dependence structure is correct. This is the fundamental trade-off: the variogram score is more sensitive to dependence but sacrifices the incentive guarantee.
+
+**Kernel scores.** Gneiting and Raftery (2007) introduced the **kernel score** based on a positive definite kernel $k$:
+
+$$
+\text{KS}(F, \mathbf{y}) = 2\mathbb{E}_F[k(\mathbf{X}, \mathbf{y})] - \mathbb{E}_F[k(\mathbf{X}, \mathbf{X}')] - k(\mathbf{y}, \mathbf{y})
+$$
+
+This is strictly proper whenever $k$ is strictly positive definite. The choice of kernel determines what aspects of the distribution are emphasized:
+
+| Kernel | Formula | Sensitivity |
+|---|---|---|
+| Gaussian RBF | $k(\mathbf{x}, \mathbf{y}) = \exp(-\lVert\mathbf{x} - \mathbf{y}\rVert^2 / 2\sigma^2)$ | All moments; bandwidth $\sigma$ controls scale |
+| Energy kernel | $k(\mathbf{x}, \mathbf{y}) = -\lVert\mathbf{x} - \mathbf{y}\rVert^\beta$ | Recovers energy score for $\beta \in (0,2)$ |
+| Matérn kernel | $k(\mathbf{x}, \mathbf{y}) = \frac{2^{1-\nu}}{\Gamma(\nu)}\left(\frac{\sqrt{2\nu}\lVert\mathbf{x}-\mathbf{y}\rVert}{\ell}\right)^\nu K_\nu\!\left(\frac{\sqrt{2\nu}\lVert\mathbf{x}-\mathbf{y}\rVert}{\ell}\right)$ | Smoothness-dependent; tunable via $\nu$ |
+
+Kernel scores are strictly proper and can in principle capture dependence structure through an appropriate kernel choice. The open problem is **which kernel to use** — there is no canonical choice, and the score's discriminative ability depends heavily on the kernel and its hyperparameters.
+
+**Projected scores.** Another approach is to evaluate multivariate forecasts via **one-dimensional projections**. For a unit vector $\mathbf{u} \in \mathbb{S}^{d-1}$, define:
+
+$$
+\text{ProjS}(F, \mathbf{y}) = \int_{\mathbb{S}^{d-1}} S_1(F_{\mathbf{u}}, \mathbf{u}^\top \mathbf{y}) \, d\sigma(\mathbf{u})
+$$
+
+where $S_1$ is a univariate proper scoring rule, $F_{\mathbf{u}}$ is the distribution of $\mathbf{u}^\top \mathbf{X}$ under $F$, and $\sigma$ is a measure on the unit sphere. This is proper (as a mixture of proper rules) and sensitive to both marginals and dependence (since projections are affected by correlations). The Cramér-Wold theorem guarantees that the full distribution is determined by all one-dimensional projections, but practical computation requires approximating the integral over $\mathbb{S}^{d-1}$.
+
+### Open Questions
+
+1. **Is there a "natural" multivariate analogue of the log score?** The log score of a multivariate density $f(\mathbf{y})$ is strictly proper and local but requires a density estimate, which is hard in high dimensions.
+2. **Can proper scoring rules be designed to have guaranteed sensitivity to dependence structure**, with quantitative lower bounds on the discrimination gap?
+3. **How do these rules scale computationally** with dimension $d$ and ensemble size $M$? The energy score is $O(dM^2)$; can we do better?
+
+---
+
+## Elicitability and Identifiability
+
+### Definitions
+
+A statistical functional $T: \mathcal{P} \to \mathbb{R}^k$ is **elicitable** if there exists a scoring function $S: \mathbb{R}^k \times \Omega \to \mathbb{R}$ such that:
+
+$$
+T(F) = \arg\min_{x \in \mathbb{R}^k} \mathbb{E}_F[S(x, Y)]
+$$
+
+That is, the functional is the unique minimizer of the expected score under the true distribution. A functional is elicitable if and only if there is a scoring rule that incentivizes its truthful reporting.
+
+A functional $T$ is **identifiable** if there exists a function $V: \mathbb{R}^k \times \Omega \to \mathbb{R}^k$ such that:
+
+$$
+\mathbb{E}_F[V(T(F), Y)] = \mathbf{0} \quad \text{and} \quad \mathbb{E}_F[V(x, Y)] = \mathbf{0} \implies x = T(F)
+$$
+
+Identifiability is a weaker condition — it provides a consistent estimation equation (like a moment condition or M-estimator) but not necessarily a scoring rule.
+
+### Known Results
+
+| Functional | Elicitable | Identifiable | Scoring Function |
+|---|---|---|---|
+| Mean $\mu(F)$ | **Yes** | Yes | $S(x, y) = (y - x)^2$ |
+| $\alpha$-Quantile $q_\alpha(F)$ | **Yes** | Yes | $S(x, y) = \rho_\alpha(y - x)$ (check loss) |
+| $\tau$-Expectile $e_\tau(F)$ | **Yes** | Yes | $S(x, y) = \|\mathbf{1}[y \leq x] - \tau\| \cdot (y - x)^2$ |
+| Variance $\text{Var}(F)$ | **No** (alone) | Yes | N/A (elicitable jointly with mean) |
+| Expected Shortfall $\text{ES}_\alpha(F)$ | **No** (alone) | Yes | N/A (elicitable jointly with VaR) |
+| Mode $\text{mode}(F)$ | **No** | No (in general) | N/A |
+| Entropy $H(F)$ | **No** | No (in general) | N/A |
+
+### The Expected Shortfall Impossibility
+
+One of the most striking results in this area is that **Expected Shortfall is not elicitable** (Gneiting, 2011). The Expected Shortfall at level $\alpha$ is:
+
+$$
+\text{ES}_\alpha(F) = \frac{1}{1 - \alpha} \int_\alpha^1 F^{-1}(u) \, du
+$$
+
+**Theorem (Gneiting, 2011).** There is no scoring function $S: \mathbb{R} \times \mathbb{R} \to \mathbb{R}$ such that $\text{ES}_\alpha(F) = \arg\min_x \mathbb{E}_F[S(x, Y)]$ for all $F$ in a sufficiently rich class of distributions.
+
+This has practical consequences: there is no single scoring function that directly incentivizes truthful reporting of ES. A regulator who asks banks to report their ES cannot verify the reports using a consistent scoring function applied to ES alone.
+
+**The workaround: joint elicitability.** Fissler and Ziegel (2016) showed that the pair $(\text{VaR}_\alpha, \text{ES}_\alpha)$ is **jointly elicitable**. The scoring function takes the form:
+
+$$
+S(v, e, y) = (\mathbf{1}[y \leq v] - \alpha)\left(G_1(v) - G_1(y)\right) + G_2(e)\left(\frac{(\mathbf{1}[y \leq v] - \alpha)(v - y)}{1 - \alpha} + e\right) - G_2'(e) \cdot e
+$$
+
+where $G_1$ is an increasing function and $G_2$ is a strictly convex function. The pair $(v^*, e^*) = (\text{VaR}_\alpha, \text{ES}_\alpha)$ uniquely minimizes $\mathbb{E}_F[S(v, e, Y)]$.
+
+### Open Questions
+
+1. **Complete characterization**: For which functionals $T: \mathcal{P} \to \mathbb{R}^k$ is elicitability possible? The known results cover functionals defined by quantile or expectile conditions. What about functionals defined by entropy, tail shape, or distributional properties?
+2. **Conditional elicitability**: Can non-elicitable functionals become elicitable when conditioned on other elicitable quantities? The VaR-ES pair is one example; are there others?
+3. **Approximate elicitability**: If a functional is not exactly elicitable, can it be $\varepsilon$-elicited — i.e., is there a scoring function whose minimizer is within $\varepsilon$ of the true functional? What are the rates?
+4. **Elicitability on restricted classes**: Some functionals that are not elicitable on the full class $\mathcal{P}$ may become elicitable on restricted subclasses (e.g., symmetric distributions, distributions with finite moments). Mapping out these boundary cases is largely open.
+
+---
+
+## Scoring Under Misspecification
+
+### The Problem
+
+Classical propriety assumes the forecaster can report **any** distribution in $\mathcal{P}$. In practice, forecasters use parametric models that may not contain the true distribution. If the true distribution $Q$ is not in the model class $\mathcal{M}$, the forecaster's best report is some projection $P^* = \arg\min_{P \in \mathcal{M}} D(Q \| P)$, where $D$ is the divergence induced by the scoring rule.
+
+Different scoring rules induce **different projections** under misspecification:
+
+$$
+P^*_{\text{Brier}} = \arg\min_{P \in \mathcal{M}} \sum_k (q_k - p_k)^2 \quad \text{(Euclidean projection)}
+$$
+
+$$
+P^*_{\text{Log}} = \arg\min_{P \in \mathcal{M}} D_{\text{KL}}(Q \| P) \quad \text{(information projection)}
+$$
+
+These can be very different models. Under KL divergence, the log score's projection preserves the moments matched by the exponential family containing $\mathcal{M}$. Under squared distance, the Brier score's projection minimizes the $L^2$ distance on the simplex.
+
+### Comparative vs. Absolute Evaluation
+
+A key distinction (Gneiting and Ranjan, 2011) is between:
+
+- **Absolute evaluation**: Is the forecaster's score "good" in some absolute sense?
+- **Comparative evaluation**: Is forecaster A better than forecaster B?
+
+Under misspecification, absolute evaluation is unreliable — the "best achievable" score depends on the model class, not just the true distribution. But comparative evaluation can still be meaningful: if two forecasters use different models, a proper scoring rule will (in expectation) rank the one whose model is closer to the truth higher.
+
+**However**, this ranking can depend on the choice of scoring rule. Forecaster A may have better Brier score but worse log score than forecaster B, because the two rules project onto $\mathcal{M}$ differently.
+
+### Formal Statement
+
+**Proposition.** Let $Q \notin \mathcal{M}$ be the true distribution and let $P_1, P_2 \in \mathcal{M}$ be two forecasts. For a strictly proper scoring rule $S$ with associated divergence $D_S$:
+
+$$
+\mathbb{E}_Q[S(P_1, Y)] > \mathbb{E}_Q[S(P_2, Y)] \iff D_S(Q \| P_1) < D_S(Q \| P_2)
+$$
+
+The ranking of $P_1$ vs. $P_2$ depends on $D_S$, which varies across scoring rules. There exist distributions $Q$ and model elements $P_1, P_2$ such that:
+
+$$
+D_{\text{KL}}(Q \| P_1) < D_{\text{KL}}(Q \| P_2) \quad \text{but} \quad \lVert Q - P_1 \rVert^2 > \lVert Q - P_2 \rVert^2
+$$
+
+### Example: Ranking Reversal
+
+Consider a three-outcome space $\Omega = \{1, 2, 3\}$ with true distribution $Q = (0.7, 0.2, 0.1)$ and two forecasts:
+
+$$
+P_1 = (0.6, 0.2, 0.2), \quad P_2 = (0.5, 0.4, 0.1)
+$$
+
+**Brier score regret** (squared Euclidean distance):
+
+$$
+D_{\text{Brier}}(Q \| P_1) = (0.1)^2 + (0)^2 + (0.1)^2 = 0.02
+$$
+
+$$
+D_{\text{Brier}}(Q \| P_2) = (0.2)^2 + (0.2)^2 + (0)^2 = 0.08
+$$
+
+Brier ranks $P_1$ higher (lower regret).
+
+**Log score regret** (KL divergence):
+
+$$
+D_{\text{KL}}(Q \| P_1) = 0.7\log\frac{0.7}{0.6} + 0.2\log\frac{0.2}{0.2} + 0.1\log\frac{0.1}{0.2} \approx 0.1054 + 0 + (-0.0693) = 0.0361
+$$
+
+$$
+D_{\text{KL}}(Q \| P_2) = 0.7\log\frac{0.7}{0.5} + 0.2\log\frac{0.2}{0.4} + 0.1\log\frac{0.1}{0.1} \approx 0.2355 + (-0.1386) + 0 = 0.0969
+$$
+
+Log score also ranks $P_1$ higher in this case, but the *relative* gap differs substantially (Brier: $4\times$, Log: $2.7\times$), and with different distributions a full reversal can occur — particularly when one forecast distorts tail probabilities that the log score heavily penalizes.
+
+### Open Questions
+
+1. **Scoring rule robustness**: Can we characterize which proper scoring rules produce **consistent rankings** across a broad class of misspecification scenarios? Is there a scoring rule that is "robust" in the sense that its ranking agrees with most other proper rules?
+2. **Meta-scoring**: When multiple scoring rules disagree on the ranking, how should a practitioner proceed? Is there a principled way to aggregate rankings from different rules?
+3. **Misspecification-aware scoring**: Can scoring rules be designed that explicitly account for the model class $\mathcal{M}$, perhaps by penalizing overconfidence in regions where the model is likely wrong?
+
+---
+
+## Connections to Online Learning
+
+### Proper Scoring Rules as Loss Functions
+
+In the online learning framework, a forecaster makes sequential predictions $P_1, P_2, \ldots$ for outcomes $\omega_1, \omega_2, \ldots$ without distributional assumptions. Performance is measured by **regret** relative to a comparator class $\mathcal{C}$:
+
+$$
+\text{Regret}_T = \sum_{t=1}^{T} S(P_t, \omega_t) - \min_{P \in \mathcal{C}} \sum_{t=1}^{T} S(P, \omega_t)
+$$
+
+When $S$ is a proper scoring rule, the associated Bregman divergence provides the geometry for online mirror descent algorithms. The **mixability** of a loss function — the extent to which the exponential weights algorithm achieves optimal regret — is directly related to properties of the scoring rule.
+
+### The Log Score and Universal Prediction
+
+For the log score, the sequential prediction problem becomes **universal compression** or **universal prediction**. The cumulative log score of a sequential forecast equals the log-likelihood:
+
+$$
+\sum_{t=1}^{T} \log P_t(\omega_t) = \log P(\omega_1, \ldots, \omega_T)
+$$
+
+The minimax regret against all distributions in a parametric family $\mathcal{M}$ is characterized by the **Shtarkov normalization** (or normalized maximum likelihood):
+
+$$
+\text{Regret}^*_T(\mathcal{M}) = \log \sum_{\omega^T \in \Omega^T} \max_{\theta \in \Theta} P_\theta(\omega^T)
+$$
+
+For $k$-outcome i.i.d. models, this grows as $\frac{k-1}{2}\log T + O(1)$, achieving the optimal rate.
+
+### Mixability
+
+A loss function $\ell$ is **$\eta$-mixable** if for any finite set of experts with predictions $P_1, \ldots, P_N$ and any weight distribution $(w_1, \ldots, w_N)$, there exists a combined prediction $P$ such that:
+
+$$
+\ell(P, \omega) \leq -\frac{1}{\eta} \log \sum_{i=1}^{N} w_i \exp(-\eta \, \ell(P_i, \omega)) \quad \forall \omega
+$$
+
+The log score is $1$-mixable (the exponential weights algorithm achieves constant regret per round). The Brier score is $2$-mixable (achieves $\frac{1}{2}\log N / T$ regret rate). The mixability constant determines how efficiently experts can be aggregated.
+
+| Scoring Rule | Mixability Constant $\eta$ | Regret Rate (experts) | Regret Rate (parametric) |
+|---|---|---|---|
+| Log score | $1$ | $\frac{\log N}{T}$ (constant per round) | $\frac{k-1}{2T}\log T$ |
+| Brier score | $2$ | $\frac{\log N}{2T}$ | $\frac{k-1}{4T}\log T$ |
+| Spherical score | Depends on $K$ | Intermediate | Intermediate |
+
+### Open Questions
+
+1. **Adaptive scoring in non-stationary environments**: When the data-generating process changes over time, how should scoring rules be adapted? Should the scoring rule itself change, or should the regret comparator class be dynamic?
+2. **Scoring rules for structured online prediction**: In settings like online combinatorial prediction (e.g., predicting rankings, graphs, or sets), what are the proper scoring rules, and what are the corresponding regret bounds?
+3. **Beyond worst-case regret**: Can scoring rules be designed that achieve better-than-minimax regret under additional structural assumptions (e.g., smoothness, sparsity) without sacrificing propriety?
+4. **Connection to calibration**: Dawid (1982) proposed the **prequential principle** — judging forecasts solely by their sequential scores. How does prequential calibration relate to the stronger notions of calibration used in the online learning literature (e.g., swap regret, smooth calibration)?
+
+---
+
+## Scoring for Decision Support
+
+### Murphy Diagrams
+
+Murphy (1977) established a foundational connection between scoring rules and decision-making. For a binary event, consider a decision-maker with **cost-loss ratio** $\theta \in [0, 1]$ who takes a protective action when the forecast probability exceeds $\theta$. The expected economic value of a forecast $f$ relative to climatology is:
+
+$$
+V(\theta) = \frac{\min(\theta, \bar{o}) - \mathbb{E}[\min(\theta, \bar{o}, L(f, o, \theta))]}{\min(\theta, \bar{o})}
+$$
+
+where $L$ is the cost-loss function. A **Murphy diagram** plots the elementary score $s(\theta, f, o) = |o - \mathbf{1}[f > \theta]|$ as a function of $\theta$, and the Brier score equals the integral:
+
+$$
+\text{BS} = \int_0^1 s(\theta, f, o) \, d\theta
+$$
+
+This decomposition reveals that the Brier score implicitly averages over **all** cost-loss ratios equally. If a particular decision problem has a specific $\theta$, the integrated score may not reflect the forecast's value for that decision.
+
+### The Forecast Value Gap
+
+A forecast can have good statistical accuracy (low Brier score, low log score) but poor **decision-theoretic value** if the accuracy improvements occur at probability levels irrelevant to the decision. Conversely, a statistically mediocre forecast can have high value if it is well-calibrated precisely at the decision-relevant threshold.
+
+This gap motivates **threshold-weighted scoring** (covered in the asymmetric scoring rules page), but the deeper question is whether scoring rules can be designed that directly optimize for a class of decision problems rather than statistical accuracy.
+
+### The Scoring Rule Design Problem
+
+Formally: given a class of decision problems $\mathcal{D}$ (each specified by a loss function $L_d$, a decision rule $\delta_d$, and a set of possible actions $\mathcal{A}_d$), can we find a scoring rule $S$ such that:
+
+$$
+\mathbb{E}_Q[S(P, Y)] > \mathbb{E}_Q[S(P', Y)] \iff \sum_{d \in \mathcal{D}} w_d \cdot \text{Value}(P, d) > \sum_{d \in \mathcal{D}} w_d \cdot \text{Value}(P', d)
+$$
+
+for some weights $w_d$? That is, can we find a scoring rule whose ranking of forecasts coincides with the ranking by decision-theoretic value?
+
+Murphy's theorem gives an affirmative answer for the Brier score when $\mathcal{D}$ is the class of **all** binary cost-loss problems with uniform weights. The open question is what happens for:
+
+- Restricted classes of decision problems (specific to an application domain)
+- Multi-step sequential decisions
+- Decision problems with multiple stakeholders who have different $\theta$ values
+- Decisions made by algorithms (e.g., an ML model consumes the forecast)
+
+### Open Questions
+
+1. **Scoring rules for sequential decision support**: In settings like inventory management or dynamic pricing, forecasts feed into multi-period optimization problems. How should scoring rules account for the temporal structure of decisions?
+2. **Multi-agent forecast consumption**: When multiple decision-makers with different preferences consume the same forecast, is there a single scoring rule that aligns incentives for all of them?
+3. **Algorithmic forecast consumers**: When forecasts are consumed by algorithms (e.g., an autonomous trading system), the "decision" is opaque. Can scoring rules be designed that are agnostic to the downstream decision while still capturing decision-theoretic value?
+4. **Causal scoring**: Standard scoring rules evaluate $P(Y \mid X)$, but some decisions depend on $P(Y \mid \text{do}(A))$. How should scoring rules handle causal vs. predictive forecasts?
+
+---
+
+## Scoring for AI and LLM Outputs
+
+### An Emerging Frontier
+
+The rise of large language models and generative AI creates new challenges for scoring rules. LLMs produce probabilistic outputs (next-token distributions, confidence scores, calibrated probabilities) that need evaluation, but the outcome spaces are complex — natural language, code, images — and the "true distribution" is often undefined.
+
+### Key Challenges
+
+**Token-level vs. sequence-level scoring.** An LLM's log-likelihood on a token sequence is a well-defined log score:
+
+$$
+S(M, \mathbf{y}) = \sum_{t=1}^{T} \log P_M(y_t \mid y_{<t})
+$$
+
+But this **per-token** score may not capture what matters for the user. Two completions can have similar per-token log-likelihood but very different quality (one is factually correct, the other is fluent nonsense).
+
+**Calibration of confidence scores.** When LLMs output explicit confidence estimates (e.g., "I am 80% sure"), these can in principle be evaluated with standard proper scoring rules. But the outcome space — "Is the answer correct?" — depends on a judgment call, introducing subjectivity into the "verification" step.
+
+**Proper scoring rules for structured outputs.** When the output is a ranking, a graph, a code snippet, or a multi-step plan, defining a proper scoring rule requires specifying a metric on the outcome space. For natural language, there is no canonical metric, and approximate metrics (BLEU, ROUGE, BERTScore) are not derived from proper scoring rules.
+
+### Open Questions
+
+1. **Can proper scoring rules be defined for natural language generation?** This requires a meaningful probability model over text and a verification mechanism — both of which are open problems themselves.
+2. **How should scoring rules handle the alignment between token-level probability and sequence-level quality?** Proper scoring rules for tokens do not automatically yield proper scoring rules for sequences under non-trivial evaluation criteria.
+3. **Scoring rules for human preference judgments**: RLHF-style training implicitly uses a Bradley-Terry model — is this a proper scoring rule for preference elicitation? Under what conditions?
+4. **Connections to calibration literature**: The growing interest in LLM calibration (Kadavath et al., 2022) brings classical scoring rule theory into contact with modern AI evaluation. How do classical calibration decompositions generalize to the LLM setting?
+
+---
+
+## Summary of Key Open Directions
+
+| Direction | Core Challenge | Potential Impact |
+|---|---|---|
+| Multivariate scoring | Proper + sensitive to dependence + tractable | Unlock reliable evaluation of weather, climate, spatial forecasts |
+| Elicitability theory | Complete characterization of elicitable functionals | Foundation for risk measure regulation and reporting |
+| Misspecification robustness | Scoring rules with consistent rankings under model error | More reliable model comparison in practice |
+| Online/sequential scoring | Proper scoring + adaptive regret bounds | Better evaluation of evolving forecast systems |
+| Decision-theoretic scoring | Rules that reflect downstream decision value | Close the gap between forecast accuracy and forecast utility |
+| AI/LLM scoring | Proper scoring for complex structured outputs | Reliable evaluation and incentivization of AI systems |

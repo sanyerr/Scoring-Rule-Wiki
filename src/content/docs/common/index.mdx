@@ -1,0 +1,333 @@
+---
+title: Most Common Scoring Rules
+description: A survey of the most widely used scoring rules in probabilistic forecasting, including the Brier score, logarithmic score, and CRPS, with formulae, properties, and trade-offs.
+---
+
+A small number of scoring rules dominate practical applications in weather forecasting, prediction markets, machine learning, and expert elicitation. These rules have become standard because they combine strict propriety with computational tractability and interpretable decompositions. Understanding their definitions, properties, and relationships is fundamental to working with probabilistic forecasts.
+
+The **Brier score** (or quadratic score) and the **logarithmic score** are the two most common scoring rules for categorical outcomes. The Brier score penalizes forecasts quadratically based on the squared difference between the predicted probability vector and the outcome indicator, while the logarithmic score focuses exclusively on the probability assigned to the event that actually occurred. For continuous outcomes, the **Continuous Ranked Probability Score (CRPS)** generalizes the Brier score by integrating the squared difference between the forecast CDF and the empirical CDF of the observation.
+
+Each of these rules makes different trade-offs. The logarithmic score is the only strictly proper *local* scoring rule, but it is unbounded and can assign $-\infty$ to a forecast that places zero probability on the realized outcome. The Brier score is bounded but non-local and less sensitive to extreme probabilities. The CRPS is widely used for continuous forecasts because it has the same units as the predicted variable and is less sensitive to outliers than the log score.
+
+## Properties at a Glance
+
+| Property | Brier | Log | Spherical | CRPS | RPS |
+|---|---|---|---|---|---|
+| Strictly proper | Yes | Yes | Yes | Yes | Yes |
+| Local | No | **Yes** | No | No | No |
+| Bounded | **Yes** $[0,2]$ | No $(-\infty, 0]$ | **Yes** $[0,1]$ | Depends on variable | **Yes** |
+| Sensitive to tail probabilities | Low | **High** | Moderate | Moderate | Moderate |
+| Decomposable (calibration–resolution) | **Yes** | Limited | No | **Yes** | **Yes** |
+| Regular (finite expected score) | **Yes** | Requires $p_i > 0$ | **Yes** | **Yes** | **Yes** |
+| Robust to outliers | **Yes** | No | **Yes** | Moderate | **Yes** |
+
+---
+
+## The Brier Score
+
+### Definition
+
+For a **binary** event with forecast probability $f \in [0, 1]$ and outcome $o \in \{0, 1\}$, the Brier score is:
+
+$$
+\text{BS}(f, o) = (f - o)^2
+$$
+
+For a **multi-category** event with $K$ outcomes, the forecaster issues a probability vector $\mathbf{f} = (f_1, \ldots, f_K)$ over the $K$ categories. If the outcome is category $j$, the multi-category Brier score is:
+
+$$
+\text{BS}(\mathbf{f}, j) = \sum_{k=1}^{K} (f_k - \mathbf{1}[k = j])^2 = -2f_j + \sum_{k=1}^{K} f_k^2 + 1
+$$
+
+where $\mathbf{1}[k = j]$ is the indicator that equals 1 when $k = j$ and 0 otherwise. Note that since $\sum_k f_k = 1$, the multi-category Brier score reduces to the binary formula when $K = 2$.
+
+Lower scores are better. The Brier score equals 0 for a perfect deterministic forecast and reaches its maximum of 2 when the forecaster assigns probability 1 to the wrong outcome.
+
+### Decomposition
+
+Over a set of $N$ forecasts, the mean Brier score admits the **calibration–resolution–uncertainty decomposition**:
+
+$$
+\overline{\text{BS}} = \underbrace{\frac{1}{N} \sum_{k=1}^{K} n_k (\bar{f}_k - \bar{o}_k)^2}_{\text{Reliability (↓ better)}} - \underbrace{\frac{1}{N} \sum_{k=1}^{K} n_k (\bar{o}_k - \bar{o})^2}_{\text{Resolution (↑ better)}} + \underbrace{\bar{o}(1 - \bar{o})}_{\text{Uncertainty}}
+$$
+
+This decomposition is one of the Brier score's most valuable features: it allows a forecaster to diagnose *why* their score is what it is. Reliability measures calibration (are events assigned 70% probability happening roughly 70% of the time?), resolution measures how much the forecasts vary across different situations, and uncertainty is a property of the outcome base rate alone.
+
+### Strengths and Weaknesses
+
+**Strengths:**
+- Bounded between 0 and 2 — no catastrophic penalties, easy to interpret
+- Clean decomposition into calibration, resolution, and uncertainty
+- Familiar: equivalent to mean squared error applied to probability forecasts
+- Well-behaved gradients — smooth optimization landscape for model training
+- Robust to outliers in the outcome space
+
+**Weaknesses:**
+- **Not local**: the score depends on the entire probability vector, not just the probability assigned to the observed outcome. Changing $f_k$ for $k \neq j$ affects the score even though that category was not realized
+- **Low sensitivity to extreme probabilities**: the difference in score between forecasts of 0.01 and 0.001 for a rare event is tiny ($\approx 8 \times 10^{-5}$), so the Brier score does not strongly reward a forecaster who is well-calibrated in the tails
+- Treats all errors symmetrically in probability space — a 0.1 error near $f = 0.5$ is penalized the same as a 0.1 error near $f = 0.99$
+
+---
+
+## The Logarithmic Score
+
+### Definition
+
+For a **categorical** forecast $\mathbf{f} = (f_1, \ldots, f_K)$ with observed outcome $j$, the logarithmic score (log score) is:
+
+$$
+\text{LS}(\mathbf{f}, j) = \log f_j
+$$
+
+This is scored so that higher (less negative) is better. The log score equals 0 for a perfect deterministic forecast ($f_j = 1$) and approaches $-\infty$ as $f_j \to 0$.
+
+In the **binary** case with forecast $f$ and outcome $o \in \{0,1\}$:
+
+$$
+\text{LS}(f, o) = o \log f + (1 - o) \log(1 - f)
+$$
+
+The negative log score $-\text{LS}$ is also known as the **log loss** or **cross-entropy loss** and is the standard training objective for logistic regression and neural network classifiers.
+
+### Connection to Information Theory
+
+The expected log score under the true distribution $\mathbf{p}$ is the negative cross-entropy:
+
+$$
+\mathbb{E}_{\mathbf{p}}[\text{LS}(\mathbf{f}, j)] = -H(\mathbf{p}, \mathbf{f}) = -\left(-\sum_{k=1}^{K} p_k \log f_k\right)
+$$
+
+The expected score is maximized when $\mathbf{f} = \mathbf{p}$, at which point it equals the negative Shannon entropy $-H(\mathbf{p})$. The **regret** — the difference between the score achieved by the true distribution and the score achieved by the forecast — equals the Kullback-Leibler divergence:
+
+$$
+\mathbb{E}_{\mathbf{p}}[\text{LS}(\mathbf{p}, j)] - \mathbb{E}_{\mathbf{p}}[\text{LS}(\mathbf{f}, j)] = D_{\text{KL}}(\mathbf{p} \| \mathbf{f}) = \sum_{k=1}^{K} p_k \log \frac{p_k}{f_k}
+$$
+
+### Strengths and Weaknesses
+
+**Strengths:**
+- **Local**: the score depends only on $f_j$, the probability assigned to the event that actually occurred. This is a powerful property — the forecaster need not even report probabilities for non-realized outcomes
+- The **only** strictly proper local scoring rule (up to affine transformation) — this is a uniqueness theorem due to Bernardo (1979)
+- Extremely sensitive to tail probabilities — heavily penalizes overconfident forecasts that assign near-zero probability to outcomes that occur
+- Deep connections to information theory (KL divergence, entropy, mutual information) and maximum likelihood estimation
+- The natural scoring rule for Bayesian updating: the cumulative log score of a sequentially updated forecast equals the log marginal likelihood
+
+**Weaknesses:**
+- **Unbounded**: a single forecast with $f_j \approx 0$ for the realized outcome produces a score near $-\infty$, which can dominate the average over many forecasts
+- No clean calibration–resolution decomposition (though approximate decompositions exist)
+- Sensitivity to tail probabilities is a double-edged sword: a single "black swan" event with a near-zero forecast can wipe out an otherwise excellent track record
+- In practice, requires $f_j > 0$ for all outcomes — forecasters must avoid assigning exactly zero probability to any possibility
+
+---
+
+## The Spherical Score
+
+### Definition
+
+For a categorical forecast $\mathbf{f} = (f_1, \ldots, f_K)$ with observed outcome $j$:
+
+$$
+\text{SpS}(\mathbf{f}, j) = \frac{f_j}{\lVert \mathbf{f} \rVert_2} = \frac{f_j}{\sqrt{\sum_{k=1}^{K} f_k^2}}
+$$
+
+Higher is better. The score equals 1 for a perfect deterministic forecast and achieves its minimum of $1/\sqrt{K}$ for the uniform forecast $f_k = 1/K$.
+
+In the **binary** case:
+
+$$
+\text{SpS}(f, o) = \frac{o \cdot f + (1-o)(1-f)}{\sqrt{f^2 + (1-f)^2}}
+$$
+
+### Geometric Interpretation
+
+The spherical score has an elegant geometric meaning: it measures the cosine of the angle between the forecast vector $\mathbf{f}$ and the outcome indicator vector $\mathbf{e}_j$ on the probability simplex. Projecting $\mathbf{f}$ onto the unit sphere and then taking the dot product with the one-hot outcome vector gives the spherical score. This means the score rewards forecasts that are *directionally* aligned with the outcome.
+
+### Strengths and Weaknesses
+
+**Strengths:**
+- **Bounded** between $1/\sqrt{K}$ and 1 — no catastrophic penalties
+- Strictly proper
+- More sensitive to extreme probabilities than the Brier score (penalizes hedging more)
+- Smooth and differentiable everywhere on the interior of the simplex
+
+**Weaknesses:**
+- Not local: depends on the entire forecast vector through the norm $\lVert \mathbf{f} \rVert_2$
+- No standard calibration–resolution decomposition
+- Less widely used and less well-studied than the Brier and log scores
+- Less intuitive than the Brier score — the geometric interpretation is elegant but not immediately accessible to practitioners
+
+---
+
+## The Continuous Ranked Probability Score (CRPS)
+
+### Definition
+
+For a **continuous** forecast distribution with CDF $F$ and a scalar observation $y$:
+
+$$
+\text{CRPS}(F, y) = \int_{-\infty}^{\infty} \left(F(x) - \mathbf{1}[x \geq y]\right)^2 dx
+$$
+
+where $\mathbf{1}[x \geq y]$ is the Heaviside step function. Equivalently, the CRPS can be written in terms of expectations:
+
+$$
+\text{CRPS}(F, y) = \mathbb{E}_F|X - y| - \frac{1}{2}\mathbb{E}_F|X - X'|
+$$
+
+where $X, X'$ are independent draws from $F$. This representation shows that the CRPS balances the forecast's expected distance to the observation against the forecast's spread.
+
+Lower is better. The CRPS has the same units as the observation $y$, making it directly interpretable.
+
+### Closed-Form Solutions
+
+For several common parametric families, the CRPS has an analytic expression. For a **Gaussian** forecast $F = \mathcal{N}(\mu, \sigma^2)$:
+
+$$
+\text{CRPS}(\mathcal{N}(\mu, \sigma^2), y) = \sigma \left[ \frac{y - \mu}{\sigma}\left(2\Phi\!\left(\frac{y - \mu}{\sigma}\right) - 1\right) + 2\phi\!\left(\frac{y - \mu}{\sigma}\right) - \frac{1}{\sqrt{\pi}} \right]
+$$
+
+where $\Phi$ and $\phi$ are the standard normal CDF and PDF respectively.
+
+### Connection to the Brier Score and RPS
+
+The CRPS can be seen as a continuous generalization of the **Ranked Probability Score (RPS)**, which applies to ordinal categorical outcomes. For $K$ ordered categories with cumulative forecast probabilities $F_1, \ldots, F_{K-1}$ and cumulative outcome indicators $O_1, \ldots, O_{K-1}$:
+
+$$
+\text{RPS}(\mathbf{F}, \mathbf{O}) = \sum_{k=1}^{K-1}(F_k - O_k)^2
+$$
+
+As the number of categories grows and the bin widths shrink, the RPS converges to the CRPS. In turn, both the RPS and CRPS reduce to the Brier score in the binary case.
+
+### Strengths and Weaknesses
+
+**Strengths:**
+- **Same units** as the forecast variable — directly interpretable (e.g., "CRPS of 2.3 degrees")
+- Admits a calibration–resolution decomposition analogous to the Brier score
+- Sensitive to both the location and spread of the forecast distribution
+- Robust to outliers compared to the log score
+- Closed-form expressions for many parametric families (Gaussian, logistic, exponential, etc.)
+
+**Weaknesses:**
+- **Not local**: depends on the entire forecast CDF, not just the density at the observed point
+- Can be **less discriminative** than the log score — two very different forecast distributions can achieve similar CRPS values if they have similar mean absolute errors
+- For ensemble forecasts, requires sorting and summation — more expensive than the log score evaluated at a point
+- May not exist (or may be infinite) if the forecast distribution has infinite first moment
+
+---
+
+## The Energy Score
+
+### Definition
+
+The **energy score** generalizes the CRPS to **multivariate** observations. For a $d$-dimensional forecast distribution $F$ and observation $\mathbf{y} \in \mathbb{R}^d$:
+
+$$
+\text{ES}(F, \mathbf{y}) = \mathbb{E}_F \lVert \mathbf{X} - \mathbf{y} \rVert^\beta - \frac{1}{2} \mathbb{E}_F \lVert \mathbf{X} - \mathbf{X}' \rVert^\beta
+$$
+
+where $\mathbf{X}, \mathbf{X}'$ are independent draws from $F$, $\lVert \cdot \rVert$ is the Euclidean norm, and $0 < \beta < 2$ (typically $\beta = 1$). When $d = 1$ and $\beta = 1$, this reduces to the CRPS.
+
+### Strengths and Weaknesses
+
+**Strengths:**
+- One of few strictly proper scoring rules available for multivariate forecasts
+- Reduces to CRPS in the univariate case — a natural generalization
+- Easy to compute from ensemble samples
+
+**Weaknesses:**
+- **Low discriminative ability** for the correlation structure: Pinson and Tastu (2013) and Scheuerer and Hamill (2015) showed the energy score is primarily sensitive to marginal distributions and can fail to distinguish forecasts with different dependence structures
+- The **variogram score** was proposed as an alternative that is more sensitive to spatial/temporal correlations, though it sacrifices propriety guarantees
+
+---
+
+## Skill Scores
+
+### Motivation
+
+Raw scoring rule values are hard to interpret in isolation — is a Brier score of 0.21 good or bad? It depends entirely on how difficult the forecasting problem is. **Skill scores** address this by normalizing a forecaster's score against a **reference forecast**, typically climatology (the historical base rate).
+
+### Definition
+
+Given a scoring rule $S$, the skill score is:
+
+$$
+S_n^{\text{skill}} = \frac{S_n^{\text{fcst}} - S_n^{\text{ref}}}{S_n^{\text{opt}} - S_n^{\text{ref}}}
+$$
+
+where:
+- $S_n^{\text{fcst}}$ is the forecaster's average score over $n$ forecast-outcome pairs
+- $S_n^{\text{ref}}$ is the score for a reference forecast (e.g., climatological base rates)
+- $S_n^{\text{opt}}$ is the score for a hypothetical perfect forecast
+
+The skill score equals **1** for perfect forecasts, **0** for forecasts no better than the reference, and **negative** for forecasts worse than the reference.
+
+### Example: Brier Skill Score
+
+Consider a forecaster predicting whether it will rain (base rate $\bar{o} = 0.3$). The climatological reference forecast is $f_{\text{ref}} = 0.3$ every day.
+
+- Reference Brier score: $\text{BS}_{\text{ref}} = \bar{o}(1 - \bar{o}) = 0.3 \times 0.7 = 0.21$
+- Perfect Brier score: $\text{BS}_{\text{opt}} = 0$
+- If the forecaster achieves $\text{BS}_{\text{fcst}} = 0.15$:
+
+$$
+\text{BSS} = \frac{0.15 - 0.21}{0 - 0.21} = \frac{-0.06}{-0.21} \approx 0.286
+$$
+
+The forecaster has 28.6% of the skill of a perfect forecast relative to climatology.
+
+### Caveats
+
+Skill scores based on proper scoring rules are themselves generally **not proper** (Gneiting and Raftery, 2007). The issue is that the normalization changes the optimization landscape — a forecaster maximizing the Brier skill score may slightly hedge their forecasts to exploit the reference forecast structure. Murphy (1973) showed that the Brier skill score is "asymptotically proper" in the sense that the benefits of hedging become negligible as the number of forecasts grows, but this does not hold exactly in finite samples.
+
+Despite this limitation, skill scores remain essential in practice for making scores interpretable and comparable across different forecasting problems with different base rates.
+
+---
+
+## Choosing a Scoring Rule
+
+The choice between scoring rules should be guided by the application context. The table below summarizes recommendations:
+
+| Scenario | Recommended Rule | Rationale |
+|---|---|---|
+| Binary or categorical outcomes, general use | Brier score | Bounded, decomposable, widely understood |
+| Incentivizing careful tail probabilities | Log score | Only local rule; extreme sensitivity to tail forecasts |
+| Training ML classifiers | Log score (cross-entropy) | Equivalent to maximum likelihood; smooth gradients |
+| Continuous forecasts (e.g., temperature) | CRPS | Same units as the variable; robust; decomposable |
+| Ordinal categories (e.g., severity levels) | RPS | Respects ordering; reduces to Brier in binary case |
+| Multivariate forecasts | Energy score | One of few proper multivariate options; use variogram score as supplement |
+| Prediction markets or expert elicitation | Log score | Locality means forecasters need only state $P(\text{event})$ |
+
+### Case Study: Why Propriety Matters (Sea-Level Pressure Forecasting)
+
+Gneiting and Raftery (2007) provide a striking illustration of the dangers of improper scoring rules using real data: 48-hour-ahead forecasts of sea-level pressure over the North American Pacific Northwest (16,015 forecast-observation pairs from January-July 2000).
+
+The forecasts came from a five-member ensemble prediction system. Since raw ensembles are typically **underdispersive** (observed errors tend to be larger than the ensemble spread suggests), the authors fitted Gaussian predictive densities centered at the ensemble mean, with standard deviation equal to an **inflation factor** $r$ times the ensemble standard deviation. The question is: which value of $r$ gives the best calibrated forecast?
+
+They evaluated six scoring rules as a function of $r$:
+
+| Score | Proper? | Optimal $r$ |
+|---|---|---|
+| Quadratic (Brier) | Yes | 2.18 |
+| Spherical | Yes | 1.84 |
+| Logarithmic | Yes | 2.41 |
+| CRPS | Yes | 1.62 |
+| Linear score | **No** | 0.05 |
+| Probability score | **No** | 0.02 |
+
+The four proper scoring rules all agreed that $r$ should be substantially larger than 1 — confirming the underdispersion and selecting well-calibrated predictive distributions. They differed in the exact optimum (the log score, being most sensitive to tail probabilities, preferred the widest spread), but all pointed in the same direction.
+
+The two improper scores — the linear score $\text{LinS}(p, x) = p(x)$ and the probability score $\text{PS}(p, x) = \int_{x-1}^{x+1} p(y)\, dy$ — selected $r$ values near zero, essentially recommending **deterministic forecasts** with no uncertainty. These improper rules reward placing as much density as possible at the observed value, regardless of calibration. They encourage the forecaster to ignore uncertainty entirely, which is exactly the wrong thing to do.
+
+This case study is a powerful demonstration: **improper scoring rules can lead to fundamentally wrong model selection decisions**, not just slightly suboptimal ones. All proper rules agreed on the qualitative conclusion (spread out the forecast); all improper rules agreed on the opposite conclusion (collapse to a point).
+
+---
+
+### The Role of Bregman Divergences
+
+All strictly proper scoring rules for finite discrete outcomes can be characterized through their associated **Bregman divergence**. A scoring rule $S$ is strictly proper if and only if the expected regret $\mathbb{E}_p[S(p, j)] - \mathbb{E}_p[S(f, j)]$ equals a Bregman divergence $D_\Phi(p \| f)$ for some strictly convex function $\Phi$:
+
+$$
+D_\Phi(\mathbf{p} \| \mathbf{f}) = \Phi(\mathbf{p}) - \Phi(\mathbf{f}) - \nabla \Phi(\mathbf{f})^\top (\mathbf{p} - \mathbf{f})
+$$
+
+For the Brier score, $\Phi(\mathbf{p}) = \lVert \mathbf{p} \rVert^2$ and the divergence is the squared Euclidean distance. For the log score, $\Phi(\mathbf{p}) = \sum_k p_k \log p_k$ (negative entropy) and the divergence is the KL divergence. This unifying framework shows that choosing a scoring rule is equivalent to choosing a geometry on the probability simplex.
